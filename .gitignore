@@ -1,0 +1,11 @@
+data/
+.notes/
+deliverables/
+*.jsonl
+*.parquet
+*.duckdb
+*_cikti.txt
+.DS_Store
+.venv/
+__pycache__/
+.ipynb_checkpoints/

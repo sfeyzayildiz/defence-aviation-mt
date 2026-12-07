@@ -247,6 +247,91 @@ def test_real_data_passes_the_guard():
     assert not set(data['validation'].article_id) & test_ids
 
 
+# ---------------------------------------------------------------- punctuation (M4norm)
+
+PUNCTUATION = load_config()['punctuation']['map']
+
+
+def test_punctuation_normalises_both_sides_and_the_guard_still_runs(tmp_path):
+    pairs = [
+        pair('1-0-0', 'train', 1, 'Türkiye’nin 2015–2025 hedefi.', 'Turkey’s 2015–2025 goal.'),
+        *CLEAN_PAIRS[1:],
+    ]
+    folder = write_data(tmp_path, pairs, CLEAN_TITLES)
+    raw = lora.training_data(folder, CONFIG)
+    data = lora.training_data(folder, CONFIG, punctuation=PUNCTUATION)
+    row = data['train'].set_index('pair_id').loc['1-0-0']
+    assert (row.tr, row.en) == ("Türkiye'nin 2015-2025 hedefi.", "Turkey's 2015-2025 goal.")
+    assert data['report']['punctuation']['rows_changed'] == {'tr': 1, 'en': 1}
+    assert data['report']['guard'] == 'passed'
+    assert 'punctuation' not in raw['report']
+    assert raw['train'].set_index('pair_id').loc['1-0-0'].en == 'Turkey’s 2015–2025 goal.'
+
+
+def test_normalised_test_text_is_still_caught_by_the_guard(tmp_path):
+    pairs = [*CLEAN_PAIRS, pair('2-1-1', 'train', 2, 'Başka bir cümle.', TEST_TITLE_EN)]
+    folder = write_data(tmp_path, pairs, CLEAN_TITLES)
+    data = lora.training_data(folder, CONFIG, punctuation=PUNCTUATION)
+    assert '2-1-1' not in set(data['train'].pair_id)  # dropped by the filter, as without the map
+
+
+def test_fingerprint_has_the_punctuation_map_only_when_it_is_used():
+    settings = load_config()['lora']
+    plain = lora.fingerprint_extra(settings, {'max_source_tokens': 1}, {'total_steps': 2})
+    assert 'punctuation' not in plain
+    used = lora.fingerprint_extra(
+        settings, {'max_source_tokens': 1}, {'total_steps': 2}, {'map': PUNCTUATION}
+    )
+    assert used['punctuation'] == PUNCTUATION
+
+
+def test_train_stops_and_lists_characters_left_after_normalisation(tmp_path, monkeypatch):
+    pytest.importorskip('transformers')
+    from defence_mt.punctuation import UnknownTokenError
+
+    class Tokenizer:
+        unk_token_id = 3
+
+        def __call__(self, text, add_special_tokens=False):
+            return {'input_ids': [3 if c == '\uf044' else 10 for c in text]}
+
+    data = lora.training_data(
+        write_data(
+            tmp_path,
+            [pair('1-0-0', 'train', 1, 'Fark 5\uf044.', 'A 5\uf044 gap.'), *CLEAN_PAIRS[1:]],
+            CLEAN_TITLES,
+        ),
+        CONFIG,
+        punctuation=PUNCTUATION,
+    )
+    monkeypatch.setattr(lora, 'load_tokenizer', lambda settings: Tokenizer())
+    with pytest.raises(UnknownTokenError, match='train en: 1 of 3 rows.*U\\+F044'):
+        lora.train(tmp_path, tmp_path / 'out', load_config(), data=data, allow_cpu=True)
+    assert not (tmp_path / 'out' / 'checkpoints').exists()
+
+
+@pytest.mark.skipif(
+    not (REAL_DATA / 'sentence_pairs.parquet').exists()
+    or not (REAL_DATA.parents[1] / 'drive_outputs' / 'lora' / 'run_state.json').exists(),
+    reason='no local data or no M4 run',
+)
+def test_m4_fingerprint_is_still_the_one_its_adapter_was_trained_with():
+    from test_punctuation import nllb_tokenizer
+
+    tokenizer = nllb_tokenizer()
+    config = load_config()
+    settings = config['lora']
+    data = lora.training_data(REAL_DATA, config)
+    limits = lora.length_limits(tokenizer, data['train'], settings['max_len_percentile'])
+    steps = lora.plan_steps(settings, len(data['train']))
+    fingerprint = lora.data_fingerprint(
+        {'train': data['train'], 'validation': data['validation']},
+        lora.fingerprint_extra(settings, limits, steps),
+    )
+    stored = REAL_DATA.parents[1] / 'drive_outputs' / 'lora' / 'run_state.json'
+    assert fingerprint == json.loads(stored.read_text())['data_fingerprint']
+
+
 # ---------------------------------------------------------------- training helpers
 
 

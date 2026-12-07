@@ -25,6 +25,14 @@ the training data. Validation loss is computed before training (the untouched ba
 and a new call resumes from the last checkpoint. The best checkpoint by validation loss is
 saved as adapter/ with a manifest and the loss log (loss_log.csv).
 
+M4norm (punctuation ablation): the same, with `training_data(..., punctuation=map)`, which
+replaces the characters that NLLB turns into <unk> (config `punctuation.map`, see
+punctuation.py) on both sides of the train and validation rows after the filter and before the
+guard. `train` then stops with UnknownTokenError, listing the characters, if any row still has
+an <unk>. Every run records the <unk> counts of its data in the manifest (`unknown_tokens`).
+The punctuation map enters the fingerprint only when it is used, so M4's fingerprint is
+unchanged.
+
 Pilot: LORA_PILOT_N=100 (or --pilot-n) trains on 100 random training rows for a few steps and
 reports whether the loss falls, whether it hit NaN, the step time and an estimate of the full
 run. Nothing is saved as M4.
@@ -32,6 +40,7 @@ run. Nothing is saved as M4.
 Usage:
   python -m defence_mt.lora data --data data/upload/gold
   python -m defence_mt.lora lengths --data data/upload/gold
+  python -m defence_mt.lora unknown --data data/upload/gold [--punctuation]
   python -m defence_mt.lora train --data data/upload/gold --out <dir> [--pilot-n 100]
   (CPU smoke test: --pilot-n 8 --max-steps 2 --batch-size 4 --eval-n 8 --allow-cpu)
 """
@@ -53,6 +62,7 @@ import pandas as pd
 from defence_mt.align import near_duplicates
 from defence_mt.clean import NON_WORD, turkish_lower
 from defence_mt.evaluate import file_sha256, load_config, package_versions, run_code_version
+from defence_mt.punctuation import assert_no_unknown, normalise_frame, unknown_report
 
 ROWS_COLUMNS = ['pair_id', 'pair_type', 'split', 'article_id', 'category', 'tr', 'en']
 LOSS_COLUMNS = ['step', 'epoch', 'kind', 'loss', 'learning_rate', 'grad_norm']
@@ -181,13 +191,19 @@ def filter_report(flagged):
     return rows
 
 
-def training_data(data_dir, config):
-    """The only source of LoRA training and validation rows: filtered, then guarded."""
+def training_data(data_dir, config, punctuation=None):
+    """The only source of LoRA training and validation rows: filtered, then guarded.
+
+    With punctuation (a character map, config `punctuation.map`), both sides of every kept row
+    are normalised before the guard runs (M4norm)."""
     material = test_material(data_dir)
     flagged = flag_test_overlap(
         candidate_rows(data_dir), material, config['split']['near_duplicate_threshold']
     )
     kept = flagged[~flagged.test_overlap].reset_index(drop=True)
+    changed = None
+    if punctuation:
+        kept, changed = normalise_frame(kept, punctuation)
     assert_no_leakage(kept, material)
     columns = ROWS_COLUMNS
     train = kept[kept.split == 'train'][columns].sort_values('pair_id').reset_index(drop=True)
@@ -214,7 +230,22 @@ def training_data(data_dir, config):
         },
         'guard': 'passed',
     }
+    if punctuation:
+        report['punctuation'] = {'map': dict(punctuation), 'rows_changed': changed}
     return {'train': train, 'validation': validation, 'report': report}
+
+
+def fingerprint_extra(settings, limits, steps, punctuation=None):
+    """Settings that make a training run; the punctuation map only when it is used, so the
+    fingerprint of M4 (no map) is the one its checkpoints were saved with."""
+    extra = {
+        'lora': {k: v for k, v in settings.items() if k != 'pilot'},
+        'limits': limits,
+        'steps': steps,
+    }
+    if punctuation:
+        extra['punctuation'] = punctuation['map']
+    return extra
 
 
 def data_fingerprint(frames, extra):
@@ -467,8 +498,11 @@ def train(
     batch_size=None,
     allow_cpu=False,
     eval_n=None,
+    model_key='M4',
 ):
-    """Full run (resumable) or, with pilot_n, a short pilot. Returns the manifest / report."""
+    """Full run (resumable) or, with pilot_n, a short pilot. Returns the manifest / report.
+
+    Data made with a punctuation map (M4norm) must have no <unk> left: UnknownTokenError."""
     import torch
     from transformers import DataCollatorForSeq2Seq, Trainer, set_seed
     from transformers.trainer_utils import get_last_checkpoint
@@ -481,6 +515,10 @@ def train(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     tokenizer = load_tokenizer(settings)
+    punctuation = data['report'].get('punctuation')
+    unknown = unknown_report(tokenizer, {'train': data['train'], 'validation': data['validation']})
+    if punctuation:
+        assert_no_unknown(unknown)
     # Limits always come from the full training data, so a pilot sees the real lengths.
     limits = length_limits(tokenizer, data['train'], settings['max_len_percentile'])
     train_rows, validation_rows = data['train'], data['validation']
@@ -495,11 +533,7 @@ def train(
     steps = plan_steps(settings, len(train_features), batch_size, max_steps, pilot)
     fingerprint = data_fingerprint(
         {'train': train_rows, 'validation': validation_rows},
-        {
-            'lora': {k: v for k, v in settings.items() if k != 'pilot'},
-            'limits': limits,
-            'steps': steps,
-        },
+        fingerprint_extra(settings, limits, steps, punctuation),
     )
 
     manifest_path = out_dir / 'training_manifest.json'
@@ -586,7 +620,7 @@ def train(
     trainer.model.save_pretrained(adapter_dir)
     manifest = {
         'run_id': run_id,
-        'model_key': 'M4',
+        'model_key': model_key,
         'base_model': settings['base_model'],
         'base_revision': settings['base_revision'],
         'lora': {k: settings[k] for k in ('r', 'alpha', 'dropout', 'target_modules')},
@@ -623,6 +657,7 @@ def train(
             },
         },
         'data_fingerprint': fingerprint,
+        'unknown_tokens': unknown,
         'resumed_from': last,
         'global_steps': trainer.state.global_step,
         'epochs_completed': trainer.state.epoch,
@@ -747,7 +782,7 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument('step', choices=['data', 'lengths', 'train'])
+    parser.add_argument('step', choices=['data', 'lengths', 'unknown', 'train'])
     parser.add_argument('--data', required=True, help='folder with the gold Parquet files')
     parser.add_argument('--out', default=None)
     parser.add_argument('--config', default=None)
@@ -756,13 +791,28 @@ def main():
     parser.add_argument('--batch-size', type=int, default=None)
     parser.add_argument('--allow-cpu', action='store_true')
     parser.add_argument('--eval-n', type=int, default=None, help='pilot validation rows')
+    parser.add_argument(
+        '--punctuation', action='store_true', help='normalise with config punctuation.map (M4norm)'
+    )
+    parser.add_argument('--model-key', default=None, help='default: M4, or M4norm')
     args = parser.parse_args()
     config = load_config(args.config)
-    data = training_data(args.data, config)
+    punctuation = config['punctuation']['map'] if args.punctuation else None
+    data = training_data(args.data, config, punctuation)
     if args.step == 'data':
         print_filter(data['report'])
         if args.out:
             Path(args.out).write_text(json.dumps(data['report'], indent=2))
+        return
+    if args.step == 'unknown':
+        report = unknown_report(
+            load_tokenizer(config['lora']),
+            {'train': data['train'], 'validation': data['validation']},
+        )
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        if punctuation:
+            assert_no_unknown(report)
+            print('no <unk> left')
         return
     if args.step == 'lengths':
         settings = config['lora']
@@ -784,6 +834,7 @@ def main():
         batch_size=args.batch_size,
         allow_cpu=args.allow_cpu,
         eval_n=args.eval_n,
+        model_key=args.model_key or ('M4norm' if punctuation else 'M4'),
     )
     if pilot_n:
         print(pilot_summary(result))

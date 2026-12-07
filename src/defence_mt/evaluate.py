@@ -18,6 +18,14 @@ Two steps read the same inputs, predictions/<key>.parquet and runs/*.json:
           tables. COMET and e5 scores are merged in when they were computed for the same
           predictions and pairs.
 
+Two side tables (comparison/) for the punctuation ablation (M2norm, M4norm), next to the main
+table, which they do not change:
+  robustness.csv   BLEU / chrF++ / TER with hypothesis AND reference passed through the same
+                   punctuation map (config `punctuation.map`), in memory; the frozen test file
+                   is not touched.
+  punctuation.csv  possessive retention (references with ’s / 's whose output keeps one),
+                   'Turkeys' count, and en/em-dash digit ranges glued into one number.
+
 Output folder:
   <key>/metrics.json, segments.csv, manifest.json   one folder per model
   reference/                                        checks of the references themselves
@@ -46,7 +54,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from defence_mt import critical
+from defence_mt import critical, punctuation
 from defence_mt.clean import detect_language
 from defence_mt.terms import contains_english
 
@@ -976,6 +984,32 @@ def critical_examples(frames, n, seed):
     return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
 
 
+def robustness_table(frames, mapping):
+    """Corpus scores as reported and with hypothesis and reference punctuation-normalised."""
+    rows = []
+    for key, frame in sorted(frames.items()):
+        raw = corpus_scores(frame.hyp, frame.en)
+        normalised = corpus_scores(
+            [punctuation.normalise_text(h, mapping) for h in frame.hyp],
+            [punctuation.normalise_text(r, mapping) for r in frame.en],
+        )
+        row = {'model': key, 'pairs': len(frame)}
+        for name, label in (('BLEU', 'BLEU'), ('chrF2++', 'chrF++'), ('TER', 'TER')):
+            row[label] = raw[name]['score']
+            row[f'{label}_norm'] = normalised[name]['score']
+            row[f'{label}_delta'] = round(normalised[name]['score'] - raw[name]['score'], 4)
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def punctuation_table(frames):
+    return punctuation.output_table(
+        next(iter(frames.values())).tr.tolist(),
+        next(iter(frames.values())).en.tolist(),
+        {k: f.hyp.tolist() for k, f in frames.items()},
+    )
+
+
 def licence_table(settings):
     return pd.DataFrame(settings['licences'])
 
@@ -1129,7 +1163,11 @@ def run_all(data_dir, results_dir, out_dir, config, sample=None):
         'critical_examples': critical_examples(
             frames, settings['critical']['examples_per_model'], 42
         ),
+        'punctuation': punctuation_table(frames),
     }
+    mapping = config.get('punctuation', {}).get('map')
+    if mapping:
+        tables['robustness'] = robustness_table(frames, mapping)
     for name, table in tables.items():
         _csv_ready(table).to_csv(folder / f'{name}.csv', index=False)
     write_json(
@@ -1138,6 +1176,8 @@ def run_all(data_dir, results_dir, out_dir, config, sample=None):
             'summary': tables['summary'].to_dict('records'),
             'by_category': tables['by_category'].to_dict('records'),
             'significance': significance,
+            'robustness': tables['robustness'].to_dict('records') if mapping else None,
+            'punctuation': tables['punctuation'].to_dict('records'),
             'reference': reference_metrics,
             'neural_scores': neural_status,
         },
@@ -1149,6 +1189,7 @@ def run_all(data_dir, results_dir, out_dir, config, sample=None):
             **base_inputs,
             'run_ids': {k: r['run']['run_id'] for k, r in runs.items()},
             'predictions_sha256': {k: r['sha256'] for k, r in runs.items()},
+            'punctuation_map': mapping,
         },
     )
     return {'metrics': all_metrics, 'segments': frames, 'reference': reference_metrics, **tables}

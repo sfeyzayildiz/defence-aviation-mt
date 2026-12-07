@@ -54,19 +54,29 @@ clean:
 
 align:
   labse_model: sentence-transformers/LaBSE
+  batch_size: 64
+  min_sentence_words: 4
+  # A sentence is in the wrong language if this share of its characters is detected as the
+  # other language; it is mixed if the other language has a run with this many lower-case
+  # words (proper names are capitalised and do not count).
+  wrong_language_share: 0.6
+  mixed_min_lowercase_words: 6
   min_length_ratio: 0.4
   max_length_ratio: 2.5
-  min_sentence_words: 4
   similarity_threshold: 0.70
   label_sample_size: 120
+  label_bins: [0.0, 0.5, 0.6, 0.7, 0.8, 0.9, 1.01]
   seed: 42
 
 glossary:
   similarity_threshold: 0.65
   check_sample_size: 30
+  check_bins: [0.0, 0.5, 0.6, 0.65, 0.7, 0.8, 1.01]
+  seed: 42
 
 split:
   test_years: [2026]
   min_test_pairs: 600
   validation_fraction: 0.12
+  near_duplicate_threshold: 0.9
   seed: 42

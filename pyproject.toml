@@ -12,6 +12,7 @@ dependencies = [
     'lingua-language-detector>=2.0',
     'sentence-transformers>=3.0',
     'scipy>=1.13',
+    'scikit-learn>=1.5',
 ]
 
 [project.optional-dependencies]
@@ -21,7 +22,6 @@ models = [
     'sentencepiece',
     'sacrebleu>=2.4',
     'matplotlib>=3.8',
-    'scikit-learn>=1.5',
 ]
 dev = ['pytest>=8', 'ruff>=0.6']
 

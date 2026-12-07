@@ -325,3 +325,14 @@ def test_comet_environment_pins_setuptools_for_pkg_resources():
     packages = load_config()['evaluate']['comet']['packages']
     assert 'unbabel-comet==2.2.7' in packages
     assert 'setuptools<81' in packages
+
+
+def test_manifest_records_the_loaded_code_not_the_disk(monkeypatch, tmp_path):
+    from defence_mt import evaluate
+
+    monkeypatch.setattr(evaluate, 'LOADED_CODE', {'commit': 'old', 'uncommitted_changes': None})
+    monkeypatch.setattr(
+        evaluate, 'code_version', lambda: {'commit': 'new', 'uncommitted_changes': None}
+    )
+    manifest = evaluate.write_manifest(tmp_path, 'test', {})
+    assert manifest['code'] == {'commit': 'old', 'uncommitted_changes': None, 'matches_disk': False}

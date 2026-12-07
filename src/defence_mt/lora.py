@@ -52,7 +52,7 @@ import pandas as pd
 
 from defence_mt.align import near_duplicates
 from defence_mt.clean import NON_WORD, turkish_lower
-from defence_mt.evaluate import code_version, file_sha256, load_config, package_versions
+from defence_mt.evaluate import file_sha256, load_config, package_versions, run_code_version
 
 ROWS_COLUMNS = ['pair_id', 'pair_type', 'split', 'article_id', 'category', 'tr', 'en']
 LOSS_COLUMNS = ['step', 'epoch', 'kind', 'loss', 'learning_rate', 'grad_norm']
@@ -635,7 +635,7 @@ def train(
         'gpu': _gpu_name(device),
         'peak_gpu_memory_mb': _peak_memory_mb(device),
         'packages': {**package_versions(), 'peft': _version('peft')},
-        'code': code_version(),
+        'code': run_code_version(),
         'loss_log_rows': len(table),
         'adapter_files_sha256': {
             p.name: file_sha256(p) for p in sorted(adapter_dir.iterdir()) if p.is_file()

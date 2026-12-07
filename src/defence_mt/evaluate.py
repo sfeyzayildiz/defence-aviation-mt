@@ -112,6 +112,18 @@ def code_version():
         return {'commit': commit, 'uncommitted_changes': None}
 
 
+# The code this process imported. A notebook that unpacks a newer archive over the old one
+# changes CODE_VERSION on disk while the old modules stay loaded (the 21:16 run recorded
+# 08cee67 but ran older code), so manifests record this, not what is on disk now.
+LOADED_CODE = code_version()
+
+
+def run_code_version():
+    """Commit of the loaded code, and whether the code on disk is still the same commit."""
+    on_disk = code_version()
+    return {**LOADED_CODE, 'matches_disk': on_disk['commit'] == LOADED_CODE['commit']}
+
+
 def load_config(path=None):
     path = Path(path) if path else ROOT / 'configs' / 'default.yaml'
     return yaml.safe_load(open(path, encoding='utf-8'))
@@ -204,7 +216,7 @@ def write_manifest(folder, kind, inputs, extra=None):
     manifest = {
         'kind': kind,
         'created': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
-        'code': code_version(),
+        'code': run_code_version(),
         'packages': package_versions(),
         'inputs': inputs,
         **(extra or {}),

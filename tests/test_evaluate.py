@@ -207,6 +207,22 @@ def test_paired_bootstrap_covers_every_pair():
         assert 'bs:100' in row['signature']
 
 
+def test_paired_bootstrap_compares_m4_with_m2():
+    refs = ['the cat sat on the mat', 'a plane flew over the sea', 'the army moved north'] * 4
+    systems = {
+        'M1': refs,
+        'M2': ['the cat sat', 'a plane flew', 'the army moved'] * 4,
+        'M3': ['cat mat', 'plane sea', 'army north'] * 4,
+        'M4': ['the cat sat on a mat', 'a plane flew over sea', 'the army moved'] * 4,
+    }
+    rows = paired_bootstrap(systems, refs, samples=100, seed=12345)
+    m4_m2 = [r for r in rows if (r['system_a'], r['system_b']) == ('M2', 'M4')]
+    # M2 is the baseline of the pair, so the delta is M4 - M2.
+    assert {r['metric'] for r in m4_m2} == {'BLEU', 'chrF2++'}
+    assert all(r['delta_b_minus_a'] > 0 for r in m4_m2)
+    assert len(rows) == 6 * 2
+
+
 # ---------------------------------------------------------------- COMET glue
 
 

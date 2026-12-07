@@ -1,8 +1,10 @@
 """Score the model outputs on the frozen benchmark (benchmark_test_v1, 878 pairs).
 
-The models translate all 995 test candidates (notebook §5); scores are reported only on the
-benchmark pairs, joined on pair_id. Outputs are scored as they are: nothing is cleaned or
-repaired.
+The models translate all 995 test candidates (notebook §5; M4, the LoRA model, in §7); scores
+are reported only on the benchmark pairs, joined on pair_id. Every model with a run manifest
+under runs/ is scored, so M4 is picked up as soon as its run exists; the paired tests cover
+every pair of models (M2 vs M4 gives the effect of LoRA as M4 - M2). Outputs are scored as
+they are: nothing is cleaned or repaired.
 
 Two steps read the same inputs, predictions/<key>.parquet and runs/*.json:
 

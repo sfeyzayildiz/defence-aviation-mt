@@ -12,7 +12,8 @@ Two steps read the same inputs, predictions/<key>.parquet and runs/*.json:
           and multilingual-e5 cosine similarity. Needs a GPU; the notebook runs it when
           RUN_NEURAL_METRICS is on.
   run     Everything else, on CPU: sacreBLEU BLEU / chrF++ / TER with signatures, paired
-          bootstrap for every pair of models, term accuracy and consistency, the critical
+          bootstrap for every pair of models, exact McNemar test of the critical error rate
+          for every pair of models, term accuracy and consistency, the critical
           error check (also on source-reference pairs), category breakdown and the report
           tables. COMET and e5 scores are merged in when they were computed for the same
           predictions and pairs.
@@ -814,6 +815,47 @@ def category_rows(key, metrics):
     return rows
 
 
+MCNEMAR_METRICS = {
+    'critical_error_rate': 'critical_error',
+    'critical_error_rate_confirmed': 'critical_error_confirmed',
+}
+
+
+def mcnemar_rows(frames):
+    """Exact two-sided McNemar test of the critical error rate for every pair of models.
+
+    Pairs are matched on pair_id. Only discordant pairs count: b = errors of system B where A
+    is correct, c = errors of A where B is correct; p = two-sided binomial test of b against
+    Binomial(b + c, 0.5) (p = 1 when there is no discordant pair).
+    """
+    from scipy.stats import binomtest
+
+    rows = []
+    for a, b in combinations(sorted(frames), 2):
+        joined = frames[a].merge(frames[b], on='pair_id', suffixes=('_a', '_b'), validate='1:1')
+        for metric, column in MCNEMAR_METRICS.items():
+            err_a, err_b = joined[f'{column}_a'].astype(bool), joined[f'{column}_b'].astype(bool)
+            only_a, only_b = int((err_a & ~err_b).sum()), int((err_b & ~err_a).sum())
+            n = only_a + only_b
+            p_value = binomtest(only_b, n, 0.5, alternative='two-sided').pvalue if n else 1.0
+            rows.append(
+                {
+                    'metric': metric,
+                    'system_a': a,
+                    'system_b': b,
+                    'score_a': round(float(err_a.mean()), 4),
+                    'score_b': round(float(err_b.mean()), 4),
+                    'delta_b_minus_a': round(float(err_b.mean() - err_a.mean()), 4),
+                    'p_value': round(float(p_value), 4),
+                    'test': 'exact McNemar (two-sided)',
+                    'samples': len(joined),
+                    'errors_only_a': only_a,
+                    'errors_only_b': only_b,
+                }
+            )
+    return rows
+
+
 def comet_significance_rows(comet_info, samples):
     rows = []
     for pair in comet_info['pairs']:
@@ -1059,6 +1101,9 @@ def run_all(data_dir, results_dir, out_dir, config, sample=None):
     )
     if comet_info:
         significance += comet_significance_rows(comet_info, settings['comet']['num_splits'])
+    significance += mcnemar_rows(
+        {k: f[['pair_id', *MCNEMAR_METRICS.values()]] for k, f in frames.items()}
+    )
     tables = {
         'summary': pd.DataFrame([summary_row(k, m) for k, m in all_metrics.items()]),
         'by_category': pd.DataFrame(

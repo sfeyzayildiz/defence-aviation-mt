@@ -10,7 +10,9 @@ from defence_mt.evaluate import (
     critical_check,
     join_outputs,
     language_flags,
+    load_config,
     longest_variant,
+    mcnemar_rows,
     paired_bootstrap,
     percentile_ci,
     term_accuracy,
@@ -288,3 +290,38 @@ def test_comet_runner_zeroes_flagged_segments_before_statistics(fake_comet):
     low, high = pair['delta_ci95']
     assert low <= pair['delta_y_minus_x'] <= high
     assert 0 <= pair['paired_t-test']['p_value'] <= 1
+
+
+def test_mcnemar_counts_discordant_pairs_for_every_pair_including_m4():
+    ids = [f'p{i}' for i in range(12)]
+
+    def frame(errors):
+        flags = [i in errors for i in range(12)]
+        return pd.DataFrame(
+            {'pair_id': ids, 'critical_error': flags, 'critical_error_confirmed': flags}
+        )
+
+    frames = {
+        'M1': frame(set(range(10))),
+        'M2': frame({0, 1}),
+        'M3': frame({0, 1}),
+        'M4': frame({0}),
+    }
+    rows = mcnemar_rows(frames)
+    assert len(rows) == 6 * 2
+    by_pair = {(r['system_a'], r['system_b'], r['metric']): r for r in rows}
+    m1_m2 = by_pair['M1', 'M2', 'critical_error_rate']
+    # 8 pairs wrong only in M1, none only in M2: p = 2 * 0.5**8
+    assert (m1_m2['errors_only_a'], m1_m2['errors_only_b']) == (8, 0)
+    assert m1_m2['p_value'] == round(2 * 0.5**8, 4)
+    assert m1_m2['delta_b_minus_a'] == round(2 / 12 - 10 / 12, 4)
+    assert by_pair['M2', 'M3', 'critical_error_rate']['p_value'] == 1.0
+    m2_m4 = by_pair['M2', 'M4', 'critical_error_rate_confirmed']
+    assert (m2_m4['errors_only_a'], m2_m4['errors_only_b'], m2_m4['p_value']) == (1, 0, 1.0)
+    assert {r['test'] for r in rows} == {'exact McNemar (two-sided)'}
+
+
+def test_comet_environment_pins_setuptools_for_pkg_resources():
+    packages = load_config()['evaluate']['comet']['packages']
+    assert 'unbabel-comet==2.2.7' in packages
+    assert 'setuptools<81' in packages

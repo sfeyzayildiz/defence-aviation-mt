@@ -104,6 +104,7 @@ def score(model_name, revision, sources, references, systems, batch_size):
         'seconds': round(time.perf_counter() - start, 2),
         'packages': {
             'unbabel-comet': version('unbabel-comet'),
+            'setuptools': version('setuptools'),
             'torch': torch.__version__,
             'numpy': np.__version__,
             'python': sys.version.split()[0],

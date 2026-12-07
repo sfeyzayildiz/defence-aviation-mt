@@ -133,8 +133,9 @@ evaluate:
   comet:
     model: Unbabel/wmt22-comet-da
     revision: 2760a223ac957f30acfb18c8aa649b01cf1d75f2
-    # Installed in its own environment: it needs numpy<2 and transformers<5.
-    package: unbabel-comet==2.2.7
+    # Installed in its own environment: it needs numpy<2 and transformers<5. setuptools<81 keeps
+    # pkg_resources, which unbabel-comet imports (missing on Colab otherwise).
+    packages: [unbabel-comet==2.2.7, setuptools<81]
     python: '3.11'
     batch_size: 64
     # comet-compare statistics on the zeroed segment scores; full-size resamples so that the

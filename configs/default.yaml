@@ -90,6 +90,34 @@ terms:
   # Words left out of term accuracy (see the file for the rule).
   generic_terms: configs/generic_terms.yaml
 
+lora:
+  # M4: NLLB-200-distilled-600M (same revision as M2) + LoRA, see src/defence_mt/lora.py.
+  base_model: facebook/nllb-200-distilled-600M
+  base_revision: f8d333a098d19b4fd9a8b18f94170487ad3f821d
+  src_lang: tur_Latn
+  tgt_lang: eng_Latn
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  # Attention projections of every encoder self-, decoder self- and decoder cross-attention
+  # block (q/k/v/o; "o" is out_proj in M2M100/NLLB). No other modules.
+  target_modules: [q_proj, k_proj, v_proj, out_proj]
+  learning_rate: 1.0e-4
+  warmup_ratio: 0.05
+  weight_decay: 0.0
+  max_grad_norm: 1.0
+  epochs: 3
+  batch_size: 16
+  grad_accum: 1
+  eval_batch_size: 32
+  # Source and target are cut at this percentile of the training token lengths.
+  max_len_percentile: 99
+  logging_steps: 10
+  seed: 42
+  pilot:
+    max_steps: 30
+    eval_n: 100
+
 evaluate:
   # Scores are reported on the frozen benchmark only (the other test candidates are dropped).
   benchmark: benchmark_test_v1
@@ -169,6 +197,11 @@ evaluate:
       model: facebook/m2m100_418M
       licence: MIT
       note: ''
+    - key: M4
+      role: translation
+      model: facebook/nllb-200-distilled-600M + LoRA adapter (trained in this project)
+      licence: CC-BY-NC-4.0
+      note: The adapter is a derivative of NLLB-200 and inherits its non-commercial licence; research use only, like M2.
     - key: COMET
       role: metric
       model: Unbabel/wmt22-comet-da

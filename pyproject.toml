@@ -20,6 +20,7 @@ dependencies = [
 models = [
     'transformers>=4.44',
     'peft>=0.12',
+    'accelerate>=0.34',
     'sentencepiece',
     'sacrebleu>=2.4',
     'matplotlib>=3.8',

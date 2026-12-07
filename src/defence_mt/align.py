@@ -6,6 +6,9 @@ that a new threshold does not require re-embedding.
 """
 
 import argparse
+import datetime
+import hashlib
+import json
 from pathlib import Path
 
 import duckdb
@@ -14,9 +17,11 @@ import pandas as pd
 import yaml
 from lingua import Language
 
-from defence_mt.clean import SQL_DIR, build_detector, split_sentences
+from defence_mt.clean import SQL_DIR, build_detector, split_sentences, table_sha256
 
 OTHER_LANGUAGE = {'tr': Language.ENGLISH, 'en': Language.TURKISH}
+# Manifests of frozen benchmarks are tracked in git; the Parquet files live under data/.
+BENCHMARK_DIR = SQL_DIR.parent / 'benchmarks'
 
 
 def sentence_status(sentence, side, config):
@@ -167,6 +172,8 @@ def mark_test_overlaps(con, threshold):
     ).df()
     test = pairs[pairs.split == 'test']
     other = pairs[pairs.split != 'test'].reset_index(drop=True)
+    if test.empty or other.empty:
+        return 0
     flagged = set()
     for side in ('tr', 'en'):
         hits = near_duplicates(other[side].tolist(), test[side].tolist(), threshold)
@@ -186,6 +193,7 @@ def build_gold(config, con=None):
     con.execute(f'SET VARIABLE test_years = {split_config["test_years"]}')
     con.execute(f'SET VARIABLE validation_fraction = {split_config["validation_fraction"]}')
     con.execute(f'SET VARIABLE split_seed = {split_config["seed"]}')
+    con.execute(f"SET VARIABLE labse_model = '{align_config['labse_model']}'")
     con.execute((SQL_DIR / 'gold.sql').read_text(encoding='utf-8'))
     mark_test_overlaps(con, split_config['near_duplicate_threshold'])
 
@@ -201,6 +209,111 @@ def build_gold(config, con=None):
         name = table.removeprefix('gold_')
         con.execute(f"COPY {table} TO '{paths['gold_dir']}/{name}.parquet' (FORMAT parquet)")
     return con
+
+
+BENCHMARK_COLUMNS = (
+    'pair_id, article_id, oai_id, doi, journal, category, year, tr_position, en_position, '
+    'tr, en, similarity, length_ratio'
+)
+
+
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def freeze_benchmark(config, con, name='benchmark_test_v1'):
+    """Write the test pairs once, with a tracked manifest holding their SHA-256 hashes.
+
+    `content_sha256` (table_sha256) is the reference: it does not depend on row order or on
+    the Parquet writer. `file_sha256` lets a downloaded copy be checked without DuckDB.
+
+    An existing manifest is checked first: if the current test pairs or the Parquet file do not
+    match it, nothing is written. Selection settings come from gold_build_settings, the values
+    gold.sql was built with, not from the config file.
+    """
+    manifest_path = BENCHMARK_DIR / f'{name}.json'
+    parquet_path = Path(config['paths']['gold_dir']) / f'{name}.parquet'
+    staged = f'staged_{name}'
+    con.execute(
+        f'CREATE OR REPLACE TEMP TABLE {staged} AS SELECT {BENCHMARK_COLUMNS} '
+        "FROM gold_sentence_pairs WHERE split = 'test' ORDER BY article_id, tr_position"
+    )
+    try:
+        content_hash = table_sha256(con, staged)
+        frozen = None
+        if manifest_path.exists():
+            frozen = json.loads(manifest_path.read_text(encoding='utf-8'))
+            if frozen['content_sha256'] != content_hash:
+                raise SystemExit(
+                    f'{name} is frozen with different content ({frozen["content_sha256"][:12]}…, '
+                    f'now {content_hash[:12]}…); make a new version instead of overwriting it.'
+                )
+            if parquet_path.exists() and file_sha256(parquet_path) != frozen['file_sha256']:
+                raise SystemExit(
+                    f'{parquet_path} does not match the file_sha256 in {manifest_path}; '
+                    'restore the frozen file instead of rewriting it.'
+                )
+        selection = benchmark_selection(con, staged)
+
+        con.execute(f'CREATE OR REPLACE TABLE gold_{name} AS SELECT * FROM {staged}')
+        if frozen is not None and parquet_path.exists():
+            return frozen
+        con.execute(f"COPY gold_{name} TO '{parquet_path}' (FORMAT parquet)")
+    finally:
+        con.execute(f'DROP TABLE IF EXISTS {staged}')
+
+    if frozen is not None:
+        if file_sha256(parquet_path) != frozen['file_sha256']:
+            raise SystemExit(
+                f'{parquet_path} was rewritten with the frozen content but different bytes '
+                '(Parquet writer changed); content_sha256 still matches the manifest.'
+            )
+        return frozen
+
+    counts = con.execute(
+        f'SELECT category, count(DISTINCT article_id), count(*) FROM gold_{name} '
+        'GROUP BY category ORDER BY category'
+    ).fetchall()
+    manifest = {
+        'name': name,
+        'content_sha256': content_hash,
+        'file_sha256': file_sha256(parquet_path),
+        'file': parquet_path.name,
+        'pairs': sum(n for _, _, n in counts),
+        'articles': sum(n for _, n, _ in counts),
+        'by_category': {c: {'articles': a, 'pairs': n} for c, a, n in counts},
+        'selection': selection,
+        'frozen_on': datetime.date.today().isoformat(),
+    }
+    manifest_path.parent.mkdir(exist_ok=True)
+    manifest_path.write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
+    return manifest
+
+
+def benchmark_selection(con, table):
+    """Settings gold.sql was built with, checked against the pairs in `table`."""
+    threshold, low, high, test_years, labse_model = con.execute(
+        'SELECT similarity_threshold, min_length_ratio, max_length_ratio, test_years, '
+        'labse_model FROM gold_build_settings'
+    ).fetchall()[0]
+    min_similarity, min_ratio, max_ratio, years = con.execute(
+        f'SELECT min(similarity), min(length_ratio), max(length_ratio), list(DISTINCT year) '
+        f'FROM {table}'
+    ).fetchall()[0]
+    if min_similarity < threshold or min_ratio < low or max_ratio > high:
+        raise SystemExit(f'{table} does not match gold_build_settings; rerun `align gold`.')
+    if not set(years) <= set(test_years):
+        raise SystemExit(f'{table} has years {sorted(years)} outside test_years {test_years}.')
+    return {
+        'test_years': list(test_years),
+        'similarity_threshold': threshold,
+        'length_ratio': [low, high],
+        'labse_model': labse_model,
+    }
 
 
 def draw_from_distinct_articles(pool, n, used_articles, rng):
@@ -271,9 +384,12 @@ def write_labelling_files(config, con, force=False):
         if existing['label'].notna().any():
             raise SystemExit(f'{labels_path} already has labels; use --force to overwrite.')
     align_config = config['align']
+    # Test (2026) articles stay out of the labelled samples.
     candidates = con.execute(
-        'SELECT * FROM gold_alignment_candidates '
-        'WHERE length_ratio BETWEEN $low AND $high ORDER BY article_id, tr_position',
+        'SELECT c.* FROM gold_alignment_candidates AS c '
+        'JOIN gold_article_splits AS s USING (article_id) '
+        "WHERE s.split <> 'test' AND c.length_ratio BETWEEN $low AND $high "
+        'ORDER BY c.article_id, c.tr_position',
         {'low': align_config['min_length_ratio'], 'high': align_config['max_length_ratio']},
     ).df()
     labels, key = labelling_sample(candidates, align_config)
@@ -284,7 +400,7 @@ def write_labelling_files(config, con, force=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['candidates', 'gold', 'sample'])
+    parser.add_argument('command', choices=['candidates', 'gold', 'sample', 'freeze'])
     parser.add_argument('--config', default='configs/default.yaml')
     parser.add_argument('--force', action='store_true', help='overwrite a labelled sample')
     args = parser.parse_args()
@@ -294,6 +410,10 @@ def main():
         con = duckdb.connect(config['paths']['database'])
         _, key = write_labelling_files(config, con, args.force)
         print(key.groupby(['sample', 'bin']).size())
+        return
+    if args.command == 'freeze':
+        con = duckdb.connect(config['paths']['database'])
+        print(json.dumps(freeze_benchmark(config, con), indent=2))
         return
     con = build_candidates(config) if args.command == 'candidates' else None
     con = build_gold(config, con)

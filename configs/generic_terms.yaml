@@ -1,0 +1,59 @@
+# Glossary entries left out of term accuracy. Keys are glossary tr_key values (Turkish
+# lower case, single spaces). A word is listed when any general-purpose MT system translates it
+# correctly without domain knowledge, so counting it would inflate term accuracy:
+#   - general_vocabulary: everyday words that happen to be author keywords;
+#   - domain_umbrella: the field names themselves, present in almost every abstract;
+#   - place_names: countries and cities.
+# Technical words and multi-word terms stay in, and so does "emniyet" (safety vs security is a
+# real terminology choice in aviation).
+
+general_vocabulary:
+  - analiz
+  - bilgi
+  - büyüme
+  - değerler
+  - değişim
+  - deniz
+  - denizler
+  - devlet
+  - devletler
+  - dijital
+  - dönüşüm
+  - dünya
+  - eğitim
+  - elektronik
+  - enerji
+  - etkileşim
+  - gelecek
+  - güç
+  - güven
+  - hukuk
+  - iklim
+  - iletişim
+  - işletme
+  - kontrol
+  - kriz
+  - ölçek
+  - performans
+  - strateji
+  - tasarım
+  - teknoloji
+  - toplum
+  - verimlilik
+  - yolcu
+  - yönetim
+
+domain_umbrella:
+  - askeri
+  - askerî
+  - güvenlik
+  - havacılık
+  - savaş
+  - savunma
+
+place_names:
+  - amerika birleşik devletleri
+  - çin
+  - istanbul
+  - rusya
+  - türkiye

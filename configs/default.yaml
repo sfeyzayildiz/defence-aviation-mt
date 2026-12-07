@@ -82,3 +82,10 @@ split:
   validation_fraction: 0.12
   near_duplicate_threshold: 0.9
   seed: 42
+
+terms:
+  # Most frequent glossary pairs verified in the test references, labelled by hand.
+  gold_size: 100
+  seed: 42
+  # Words left out of term accuracy (see the file for the rule).
+  generic_terms: configs/generic_terms.yaml

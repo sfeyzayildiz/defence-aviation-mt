@@ -63,7 +63,9 @@ align:
   mixed_min_lowercase_words: 6
   min_length_ratio: 0.4
   max_length_ratio: 2.5
-  similarity_threshold: 0.70
+  # Chosen on the stratified labels of train/validation articles
+  # (python -m defence_mt.thresholds alignment).
+  similarity_threshold: 0.78
   label_sample_size: 120
   label_bins: [0.0, 0.5, 0.6, 0.7, 0.8, 0.9, 1.01]
   seed: 42

@@ -89,3 +89,93 @@ terms:
   seed: 42
   # Words left out of term accuracy (see the file for the rule).
   generic_terms: configs/generic_terms.yaml
+
+evaluate:
+  # Scores are reported on the frozen benchmark only (the other test candidates are dropped).
+  benchmark: benchmark_test_v1
+  # military_history (25 pairs) counts in the overall score but is not reported on its own.
+  report_categories: [aviation, defence_security]
+  bootstrap:
+    samples: 1000
+    seed: 12345  # sacreBLEU's default SACREBLEU_SEED
+  language:
+    # An output is in the wrong language when lingua's top guess among clean.languages is not
+    # English. Outputs shorter than this many words are not judged.
+    min_words: 3
+  comet:
+    model: Unbabel/wmt22-comet-da
+    revision: 2760a223ac957f30acfb18c8aa649b01cf1d75f2
+    # Installed in its own environment: it needs numpy<2 and transformers<5.
+    package: unbabel-comet==2.2.7
+    python: '3.11'
+    batch_size: 64
+    # comet-compare statistics on the zeroed segment scores; full-size resamples so that the
+    # 95% intervals are comparable with the sacreBLEU ones.
+    num_splits: 1000
+    sample_ratio: 1.0
+    seed: 1
+  e5:
+    model: intfloat/multilingual-e5-base
+    revision: d128750597153bb5987e10b1c3493a34e5a4502a
+    prefix: 'query: '
+    batch_size: 64
+  critical:
+    examples_per_model: 10
+    ignore_acronyms: [ÖZ, ÖZET]
+    # English forms of Turkish acronyms that change in translation. Picked from the most
+    # frequent acronyms of training sources that are missing from their references.
+    acronyms:
+      İHA: [UAV, UAS, unmanned aerial vehicle, drone]
+      SİHA: [UCAV, armed UAV, armed unmanned aerial vehicle, armed drone]
+      ABD: [US, USA, U.S., United States, America]
+      AB: [EU, European Union]
+      BM: [UN, United Nations]
+      YZ: [AI, artificial intelligence]
+      ÇKKV: [MCDM, MCDA, multi-criteria]
+      KBRN: [CBRN]
+      IŞİD: [ISIS, ISIL, DAESH, Islamic State]
+      DAEŞ: [DAESH, Daesh, ISIS, ISIL]
+      DEAŞ: [DAESH, Daesh, ISIS, ISIL]
+      SSCB: [USSR, Soviet Union]
+      ÇHC: [PRC, China]
+      FETÖ: [FETO]
+      TBMM: [GNAT, TGNA, Grand National Assembly]
+      TSK: [TAF, Turkish Armed Forces]
+      AİHM: [ECtHR, ECHR, European Court of Human Rights]
+      BDT: [CIS]
+      KKTC: [TRNC]
+      AGİT: [OSCE]
+      İSG: [OHS, occupational health]
+      AR: [R&D]
+      GE: [R&D]
+  error_analysis:
+    worst_n: 20
+    dash: '—'
+  # Licences of the models used, fixed here so that the report table does not depend on the
+  # Hub at run time.
+  licences:
+    - key: M1
+      role: translation
+      model: Helsinki-NLP/opus-mt-tr-en
+      licence: Apache-2.0
+      note: ''
+    - key: M2
+      role: translation
+      model: facebook/nllb-200-distilled-600M
+      licence: CC-BY-NC-4.0
+      note: Non-commercial; Meta describes NLLB-200 as a research model not released for production deployment.
+    - key: M3
+      role: translation
+      model: facebook/m2m100_418M
+      licence: MIT
+      note: ''
+    - key: COMET
+      role: metric
+      model: Unbabel/wmt22-comet-da
+      licence: Apache-2.0
+      note: ''
+    - key: e5
+      role: metric
+      model: intfloat/multilingual-e5-base
+      licence: MIT
+      note: ''

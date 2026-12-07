@@ -1,5 +1,7 @@
 import pandas as pd
+import pytest
 
+from defence_mt.clean import turkish_lower
 from defence_mt.terms import contains_english, contains_turkish, gold_term_sample, verified_terms
 
 
@@ -112,3 +114,23 @@ def test_annotate_flags_generic_and_correct_gold_with_recomputed_bands():
     assert summary['all_verified']['used']['terms'] == 4
     assert summary['gold']['used_pairs'] == 2
     assert summary['gold']['wrong_pairs'] == [['deniz', 'Marine']]
+
+
+@pytest.mark.parametrize(
+    ('surface', 'lowered'),
+    [('İstanbul', 'istanbul'), ('İklim', 'iklim'), ('İletişim', 'iletişim'), ('IŞIK', 'ışık')],
+)
+def test_turkish_lower_dotted_and_dotless_i(surface, lowered):
+    assert turkish_lower(surface) == lowered
+
+
+def test_turkish_lower_normalises_decomposed_dotted_capital_i():
+    decomposed = 'İstanbul'  # 'I' + combining dot above, as some PDFs export 'İ'
+    assert turkish_lower(decomposed) == 'istanbul'
+
+
+@pytest.mark.parametrize('surface', ['İstanbul', 'İklim', 'İletişim', 'IŞIK'])
+def test_capitalised_terms_match_their_lower_case_key(surface):
+    key = turkish_lower(surface)
+    assert contains_turkish(f'Bu çalışma {surface} üzerinedir.', key)
+    assert contains_turkish(f'bu çalışma {key} üzerinedir.', surface)

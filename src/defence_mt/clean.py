@@ -52,7 +52,14 @@ ABBREVIATIONS = set(
 
 
 def turkish_lower(text):
-    """Lower-case with Turkish dotted/dotless i (str.lower maps 'I' to 'i' and 'İ' to 'i̇')."""
+    """Turkish lower case: NFC first, then İ -> i and I -> ı, then str.lower.
+
+    str.lower alone maps 'I' to 'i' and 'İ' to 'i' + combining dot. NFC comes first so that a
+    decomposed 'I' + U+0307 becomes 'İ' (-> 'i') instead of 'ı' + a stray dot. This is the
+    single helper for the Turkish side (glossary tr_key, term matching, generic word list);
+    English text is lower-cased with str.casefold.
+    """
+    text = unicodedata.normalize('NFC', text)
     return text.replace('İ', 'i').replace('I', 'ı').lower()
 
 

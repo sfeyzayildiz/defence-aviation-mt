@@ -1,13 +1,18 @@
+# Criterion: words with no domain-specific meaning that general MT already translates
+# correctly ("Alana özgü anlam taşımayan, genel MT'nin zaten doğru çevirdiği kelimeler").
+# The list was frozen before any model results were seen (7 Dec 2026).
+#
 # Glossary entries left out of term accuracy. Keys are glossary tr_key values (Turkish
 # lower case, single spaces). A word is listed when any general-purpose MT system translates it
 # correctly without domain knowledge, so counting it would inflate term accuracy:
 #   - general_vocabulary: everyday words that happen to be author keywords;
 #   - domain_umbrella: the field names themselves, present in almost every abstract;
-#   - place_names: countries and cities.
-# Technical words and multi-word terms stay in, and so does "emniyet" (safety vs security is a
+#   - place_names: countries, cities and regions.
+# Technical words and multi-word technical terms stay in, and so does "emniyet" (safety vs security is a
 # real terminology choice in aviation).
 
 general_vocabulary:
+  - afet
   - analiz
   - bilgi
   - büyüme
@@ -28,18 +33,22 @@ general_vocabulary:
   - güç
   - güven
   - hukuk
+  - ihracat
   - iklim
   - iletişim
+  - iş birliği
   - işletme
   - kontrol
   - kriz
   - ölçek
   - performans
   - strateji
+  - sürdürülebilirlik
   - tasarım
   - teknoloji
   - toplum
   - verimlilik
+  - yangın
   - yolcu
   - yönetim
 
@@ -53,6 +62,7 @@ domain_umbrella:
 
 place_names:
   - amerika birleşik devletleri
+  - arktik
   - çin
   - istanbul
   - rusya

@@ -1,0 +1,72 @@
+paths:
+  bronze_dir: data/bronze
+  silver_dir: data/silver
+  gold_dir: data/gold
+  database: data/corpus.duckdb
+  harvest_files:
+    - data/bronze/harvest_round1.jsonl
+    - data/bronze/harvest_round2.jsonl
+
+harvest:
+  oai_url: https://dergipark.org.tr/api/public/oai/
+  journal_page_urls:
+    - https://dergipark.org.tr/en/pub/{journal}
+    - https://dergipark.org.tr/tr/pub/{journal}
+  request_delay_seconds: 2.5
+  max_retries: 5
+
+# Journals kept in the corpus and their sub-domain. Selected by hand after the two
+# discovery rounds (see harvest.py); everything else that was harvested is dropped in silver.
+journals:
+  adenj: aviation
+  hfaa: aviation
+  ijaa: aviation
+  ijast: aviation
+  jar: aviation
+  jasam: aviation
+  jass: aviation
+  jav: aviation
+  jcivilavia: aviation
+  ram: aviation
+  saarj: aviation
+  sjsmse: aviation
+  suhad: aviation
+  tiha: aviation
+  htde: military_history
+  khobilim: defence_security
+  khosbd: defence_security
+  saga: defence_security
+  savsad: defence_security
+  gbd: defence_security
+  gcd: defence_security
+  guvenlikstrtj: defence_security
+  icad: defence_security
+  jnse: defence_security
+  jsis: defence_security
+  stramarine: defence_security
+  traddergi: defence_security
+
+clean:
+  languages: [turkish, english, german, french, spanish, arabic, russian]
+  min_language_confidence: 0.5
+  min_abstract_words: 30
+  min_valid_year: 1950
+
+align:
+  labse_model: sentence-transformers/LaBSE
+  min_length_ratio: 0.4
+  max_length_ratio: 2.5
+  min_sentence_words: 4
+  similarity_threshold: 0.70
+  label_sample_size: 120
+  seed: 42
+
+glossary:
+  similarity_threshold: 0.65
+  check_sample_size: 30
+
+split:
+  test_years: [2026]
+  min_test_pairs: 600
+  validation_fraction: 0.12
+  seed: 42

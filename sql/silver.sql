@@ -52,14 +52,18 @@ FROM cleaned
 WHERE text <> '';
 
 -- Pick the most confident Turkish and English text per field; the slot order in the record is
--- not reliable.
+-- not reliable. Ties are broken by slot so that reruns give the same choice.
 CREATE OR REPLACE TEMP TABLE picked AS
 SELECT
     oai_id,
-    arg_max(text, detected.confidence) FILTER (field = 'title' AND detected.lang = 'tr') AS title_tr,
-    arg_max(text, detected.confidence) FILTER (field = 'title' AND detected.lang = 'en') AS title_en,
-    arg_max(text, detected.confidence) FILTER (field = 'abstract' AND detected.lang = 'tr') AS abstract_tr,
-    arg_max(text, detected.confidence) FILTER (field = 'abstract' AND detected.lang = 'en') AS abstract_en,
+    first(text ORDER BY detected.confidence DESC, slot, text)
+        FILTER (field = 'title' AND detected.lang = 'tr') AS title_tr,
+    first(text ORDER BY detected.confidence DESC, slot, text)
+        FILTER (field = 'title' AND detected.lang = 'en') AS title_en,
+    first(text ORDER BY detected.confidence DESC, slot, text)
+        FILTER (field = 'abstract' AND detected.lang = 'tr') AS abstract_tr,
+    first(text ORDER BY detected.confidence DESC, slot, text)
+        FILTER (field = 'abstract' AND detected.lang = 'en') AS abstract_en,
     max(detected.confidence) FILTER (field = 'abstract' AND detected.lang = 'tr') AS abstract_tr_confidence,
     max(detected.confidence) FILTER (field = 'abstract' AND detected.lang = 'en') AS abstract_en_confidence,
     count(DISTINCT slot) FILTER (field = 'abstract') AS n_abstracts,

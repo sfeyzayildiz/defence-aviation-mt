@@ -51,6 +51,11 @@ ABBREVIATIONS = set(
 )
 
 
+def turkish_lower(text):
+    """Lower-case with Turkish dotted/dotless i (str.lower maps 'I' to 'i' and 'İ' to 'i̇')."""
+    return text.replace('İ', 'i').replace('I', 'ı').lower()
+
+
 def clean_text(text):
     """Unescape HTML entities, drop tags and invisible characters, apply NFC, squeeze spaces.
 
@@ -161,18 +166,31 @@ def build_detector(language_names):
 
 
 def detect_language(text, language_names):
-    """Return the most likely ISO 639-1 code and its confidence among the configured languages."""
+    """Return the most likely ISO 639-1 code and its confidence among the configured languages.
+
+    Confidences are rounded because lingua's last digits vary between runs, which would make
+    ties, and therefore the silver tables, non-deterministic.
+    """
     values = build_detector(language_names).compute_language_confidence_values(text)
     if not values:
         return {'lang': None, 'confidence': 0.0}
     top = values[0]
-    return {'lang': top.language.iso_code_639_1.name.lower(), 'confidence': top.value}
+    return {'lang': top.language.iso_code_639_1.name.lower(), 'confidence': round(top.value, 4)}
 
 
 def turkish_score(text):
     """Confidence that a text is Turkish rather than English; used for short keyword lists."""
     detector = build_detector(('turkish', 'english'))
-    return detector.compute_language_confidence(text, Language.TURKISH)
+    return round(detector.compute_language_confidence(text, Language.TURKISH), 4)
+
+
+def table_sha256(con, table):
+    """SHA-256 of a table's content, independent of row order and storage format."""
+    query = (
+        f'SELECT sha256(string_agg(CAST(t AS VARCHAR), chr(10) ORDER BY CAST(t AS VARCHAR))) '
+        f'FROM {table} AS t'
+    )
+    return con.execute(query).fetchall()[0][0]
 
 
 def register_functions(con, language_names, min_words):

@@ -10,6 +10,7 @@ from defence_mt.clean import (
     split_by_language,
     split_keywords,
     split_sentences,
+    table_sha256,
 )
 
 LANGUAGES = ('turkish', 'english', 'german', 'french', 'spanish', 'arabic', 'russian')
@@ -162,5 +163,14 @@ def test_build_silver_filters_and_flags(tiny_corpus):
     assert rows[5][1] is True and rows[5][4] is None
 
 
+def silver_hashes(config):
+    con = build_silver(config)
+    return {
+        t: table_sha256(con, t) for t in ('silver_articles', 'silver_journals', 'silver_quality')
+    }
+
+
 def test_build_silver_is_idempotent(tiny_corpus):
-    assert silver_rows(tiny_corpus) == silver_rows(tiny_corpus)
+    first = silver_hashes(tiny_corpus)
+    assert first == silver_hashes(tiny_corpus)
+    assert all(value is not None for value in first.values())

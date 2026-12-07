@@ -15,6 +15,8 @@ from datetime import datetime, timezone
 import requests
 import yaml
 
+from defence_mt.clean import turkish_lower
+
 NS = {'o': 'http://www.openarchives.org/OAI/2.0/', 'dc': 'http://purl.org/dc/elements/1.1/'}
 
 # Journal discovery: round 1 used AVIATION_DEFENCE_PATTERN, round 2 the broader
@@ -34,10 +36,6 @@ EXCLUDE_PATTERN = re.compile(
     re.I,
 )
 CC_LICENCE_URL = re.compile(r'creativecommons\.org/licenses/([a-z-]+)/(\d\.\d)')
-
-
-def turkish_lower(text):
-    return text.replace('İ', 'i').replace('I', 'ı').lower()
 
 
 def matches(pattern, name):

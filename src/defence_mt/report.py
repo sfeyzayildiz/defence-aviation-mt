@@ -10,6 +10,7 @@ reports and the DuckDB corpus. Figures go to <results>/figures (300 dpi PNG), ta
 import argparse
 import json
 import re
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -23,9 +24,32 @@ ABLATION = ['M2', 'M2norm', 'M4', 'M4norm']
 # One hue per base model; a normalised variant keeps its base hue and is hatched or hollow.
 # Validated (dataviz validate_palette.js, light): adjacent pairs pass; M2/M4 pass all-pairs.
 COLOURS = {'M1': '#257de0', 'M2': '#f47230', 'M3': '#00b894', 'M4': '#6a4ce2'}
+# Figure themes. 'light' is the report look; 'dark' is for slides on a #0E1117 background.
+# Model and category colours are the same in both.
+THEMES = {
+    'light': {
+        'text': '#191919',
+        'title': '#191919',
+        'muted': '#666666',
+        'grid': '#e5e5e5',
+        'background': 'white',
+        'confusion': ('#eef5fd', '#0b4a94'),
+    },
+    'dark': {
+        'text': '#C9D1DC',
+        'title': '#F2F4F7',
+        'muted': '#8A94A6',
+        'grid': '#1E2533',
+        'background': '#0E1117',
+        'confusion': ('#1A2130', '#257de0'),
+    },
+}
 TEXT = '#191919'
+TITLE = '#191919'
 MUTED = '#666666'
 GRID = '#e5e5e5'
+BACKGROUND = 'white'
+CONFUSION = ('#eef5fd', '#0b4a94')
 CATEGORY_LABELS = {
     'aviation': 'Havacılık',
     'defence_security': 'Savunma ve güvenlik',
@@ -342,6 +366,25 @@ def system_intervals(significance, metric):
 # ---------------------------------------------------------------- figures
 
 
+def set_theme(name):
+    """Switch the module colours to THEMES[name]; returns the previous theme name."""
+    global TEXT, TITLE, MUTED, GRID, BACKGROUND, CONFUSION
+    previous = next(k for k, t in THEMES.items() if t['background'] == BACKGROUND)
+    t = THEMES[name]
+    TEXT, TITLE, MUTED, GRID = t['text'], t['title'], t['muted'], t['grid']
+    BACKGROUND, CONFUSION = t['background'], t['confusion']
+    return previous
+
+
+@contextmanager
+def theme(name):
+    previous = set_theme(name)
+    try:
+        yield
+    finally:
+        set_theme(previous)
+
+
 def _plt():
     import matplotlib
 
@@ -364,6 +407,9 @@ def _plt():
             'xtick.color': MUTED,
             'ytick.color': MUTED,
             'text.color': TEXT,
+            'axes.titlecolor': TITLE,
+            'figure.facecolor': BACKGROUND,
+            'axes.facecolor': BACKGROUND,
             'legend.frameon': False,
             'hatch.color': 'white',
             'hatch.linewidth': 1.2,
@@ -376,7 +422,7 @@ def _bar_style(key):
     return {
         'facecolor': COLOURS[base_model(key)],
         'hatch': '///' if is_norm(key) else None,
-        'edgecolor': 'white',
+        'edgecolor': BACKGROUND,
         'linewidth': 1,
     }
 
@@ -395,7 +441,7 @@ def _tr_axis(ax, axis='y', decimals=0, percent=False):
 
 def _save(fig, path):
     path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path, dpi=DPI, bbox_inches='tight', facecolor='white')
+    fig.savefig(path, dpi=DPI, bbox_inches='tight', facecolor=BACKGROUND)
     return path
 
 
@@ -424,7 +470,7 @@ def figure_funnel(con, out):
     shades = ['#0b4a94', '#257de0', '#8fbdf0']
     for key, shade in zip(['train', 'validation', 'test'], shades, strict=True):
         n = splits[key]
-        ax.barh(0, n, left=left, color=shade, height=0.62, edgecolor='white', linewidth=2)
+        ax.barh(0, n, left=left, color=shade, height=0.62, edgecolor=BACKGROUND, linewidth=2)
         left += n
     ax.text(
         splits['train'] / 2,
@@ -460,7 +506,7 @@ def figure_confusion(report, out):
     fig, ax = plt.subplots(figsize=(4.2, 3.6))
     from matplotlib.colors import LinearSegmentedColormap
 
-    cmap = LinearSegmentedColormap.from_list('blue', ['#eef5fd', '#0b4a94'])
+    cmap = LinearSegmentedColormap.from_list('blue', list(CONFUSION))
     ax.imshow(matrix, cmap=cmap, vmin=0, vmax=matrix.max())
     for (i, j), n in np.ndenumerate(matrix):
         colour = 'white' if n > matrix.max() / 2 else TEXT
@@ -499,7 +545,7 @@ def figure_loss(logs, out, window=25):
             linewidth=2,
             marker='o',
             markersize=6,
-            markerfacecolor='white' if is_norm(key) else colour,
+            markerfacecolor=BACKGROUND if is_norm(key) else colour,
             markeredgewidth=1.5,
         )
         last = val.iloc[-1]
@@ -548,7 +594,7 @@ def _marker(ax, x, y, key, size=7, marker='o', **kwargs):
         markersize=size,
         markeredgewidth=1.8,
         color=colour,
-        markerfacecolor='white' if is_norm(key) else colour,
+        markerfacecolor=BACKGROUND if is_norm(key) else colour,
         zorder=3,
         **kwargs,
     )
@@ -734,7 +780,7 @@ def figure_ablation(summary, significance, out):
             x[key],
             y[key],
             s=90,
-            color='white' if is_norm(key) else colour,
+            color=BACKGROUND if is_norm(key) else colour,
             edgecolor=colour,
             linewidth=2,
             zorder=3,
@@ -797,7 +843,7 @@ def figure_possessive(test, validation, out):
         ax.grid(axis='y', color=GRID, linewidth=0.6)
         ax.set_axisbelow(True)
     axes[0].set_ylabel("İyelik ekini ('s) koruyan çıktı oranı")
-    fig.suptitle('İyelik eki koruma oranı', x=0.01, ha='left', fontweight='bold')
+    fig.suptitle('İyelik eki koruma oranı', x=0.01, ha='left', fontweight='bold', color=TITLE)
     _legend_models(fig, ABLATION)
     fig.tight_layout(rect=(0, 0.07, 1, 0.95))
     return _save(fig, out / 'iyelik_koruma.png')
@@ -964,7 +1010,7 @@ def place_labels(ax, items, obstacles, limit=None, fontsize=6.5, marker_radius=3
                 fontsize=fontsize,
                 ha='left' if ox > 0 else 'right' if ox < 0 else 'center',
                 va='bottom' if oy > 0 else 'top' if oy < 0 else 'center',
-                path_effects=[patheffects.withStroke(linewidth=2.5, foreground='white')],
+                path_effects=[patheffects.withStroke(linewidth=2.5, foreground=BACKGROUND)],
                 zorder=4,
             )
             box = note.get_window_extent(renderer)
@@ -1018,7 +1064,7 @@ def figure_tsne(points, out, labelled=14, unlabelled=frozenset()):
             color=colour,
             marker='o',
             zorder=2,
-            edgecolor='white',
+            edgecolor=BACKGROUND,
             linewidth=0.5,
         )
         ax.scatter(
@@ -1028,7 +1074,7 @@ def figure_tsne(points, out, labelled=14, unlabelled=frozenset()):
             color=colour,
             marker='^',
             zorder=2,
-            edgecolor='white',
+            edgecolor=BACKGROUND,
             linewidth=0.5,
         )
     from matplotlib.lines import Line2D
@@ -1095,12 +1141,31 @@ def build_tables(results_dir):
 GENERIC_TERMS = Path(__file__).resolve().parents[2] / 'configs' / 'generic_terms.yaml'
 
 
-def build_figures(results_dir, db, gold_reports, tsne=True, generic_terms=GENERIC_TERMS):
+def build_figures(
+    results_dir,
+    db,
+    gold_reports,
+    tsne=True,
+    generic_terms=GENERIC_TERMS,
+    theme_name='light',
+    out=None,
+):
+    """Light figures go to <results>/figures, dark ones to <results>/figures/dark."""
+    results_dir = Path(results_dir)
+    if out is None:
+        out = (
+            results_dir / 'figures'
+            if theme_name == 'light'
+            else results_dir / 'figures' / theme_name
+        )
+    with theme(theme_name):
+        return _build_figures(results_dir, db, gold_reports, tsne, generic_terms, Path(out))
+
+
+def _build_figures(results_dir, db, gold_reports, tsne, generic_terms, out):
     import duckdb
 
-    results_dir = Path(results_dir)
     comparison = results_dir / 'eval' / 'comparison'
-    out = results_dir / 'figures'
     summary = pd.read_csv(comparison / 'summary.csv')
     significance = pd.read_csv(comparison / 'significance.csv')
     paths = []
@@ -1137,12 +1202,22 @@ def main():
     parser.add_argument('--db', default='data/corpus.duckdb')
     parser.add_argument('--gold-reports', default='data/gold/reports')
     parser.add_argument('--no-tsne', action='store_true')
+    parser.add_argument('--theme', choices=sorted(THEMES), default='light')
+    parser.add_argument('--out', default=None, help='figure folder (default by theme)')
     args = parser.parse_args()
     if args.command in ('tables', 'all'):
         tables = build_tables(args.results)
         print(tables['holm'].to_string(index=False))
     if args.command in ('figures', 'all'):
-        for path in build_figures(args.results, args.db, args.gold_reports, not args.no_tsne):
+        paths = build_figures(
+            args.results,
+            args.db,
+            args.gold_reports,
+            not args.no_tsne,
+            theme_name=args.theme,
+            out=args.out,
+        )
+        for path in paths:
             print(path)
 
 

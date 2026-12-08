@@ -142,6 +142,7 @@ def _summary():
     return pd.DataFrame(
         {
             'model': report.MODELS,
+            'pairs': [878] * 6,
             'BLEU': [28.3, 37.7, 37.6, 30.6, 40.0, 40.1],
             'chrF++': [57.0, 64.2, 64.3, 60.0, 66.1, 66.4],
             'COMET': [0.854, 0.882, 0.883, 0.864, 0.884, 0.886],
@@ -180,7 +181,7 @@ def test_figures_write_png(tmp_path):
     summary = _summary()
     paths = [
         report.figure_models(summary, _significance(summary), tmp_path),
-        report.figure_ablation(summary, tmp_path),
+        report.figure_ablation(summary, _significance(summary), tmp_path),
     ]
     punct = pd.DataFrame(
         {
@@ -251,3 +252,38 @@ def test_gold_connection_counts_funnel_from_parquet(tmp_path):
         'above_threshold': 2,
     }
     assert con.execute('SELECT en_variants[1] FROM gold_glossary').fetchone() == ('Y',)
+
+
+def test_wilson_interval_matches_known_values():
+    # 36 / 878 (M2, confirmed critical errors): Wilson 95% interval by hand.
+    low, high = report.wilson_interval(36, 878)
+    assert (round(low, 4), round(high, 4)) == (0.0298, 0.0562)
+    low, high = report.wilson_interval(0, 50)
+    assert low == 0 and 0 < high < 0.08
+
+
+def test_tsne_unlabelled_has_generic_words_and_names():
+    keys = report.tsne_unlabelled(ROOT / 'configs' / 'generic_terms.yaml')
+    assert {'türkiye', 'strateji', 'abd', 'güvenlik'} <= keys
+    assert not {'terörizm', 'istihbarat', 'siber güvenlik'} & keys
+
+
+def test_place_labels_avoid_markers_labels_and_each_other():
+    pytest.importorskip('matplotlib')
+    plt = report._plt()
+    rng = np.random.default_rng(0)
+    xy = rng.uniform(0, 10, size=(60, 2))
+    fig, ax = plt.subplots(figsize=(6, 5))
+    ax.scatter(xy[:, 0], xy[:, 1], s=20)
+    ax.set_xlim(-1, 11)
+    ax.set_ylim(-1, 11)
+    items = [(f'term number {i}', x, y) for i, (x, y) in enumerate(xy[:25])]
+    placed = report.place_labels(ax, items, xy, limit=12)
+    assert 0 < len(placed) <= 12
+    markers = ax.transData.transform(xy)
+    pad = 3.5 * fig.dpi / 72
+    boxes = [box for _, _, box in placed]
+    for i, box in enumerate(boxes):
+        assert not report._in_box(markers, box, pad)
+        assert not any(box.overlaps(other) for other in boxes[i + 1 :])
+    plt.close(fig)

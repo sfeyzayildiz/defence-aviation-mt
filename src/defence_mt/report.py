@@ -408,7 +408,7 @@ def figure_funnel(con, out):
     steps = [
         ('TR cümle (dil/uzunluk filtresi sonrası)', funnel['kept_tr']),
         ('EN cümle (dil/uzunluk filtresi sonrası)', funnel['kept_en']),
-        ('Makale içi çift üst sınırı', funnel['pair_upper_bound']),
+        ('Olası en fazla çift (makale başına min(TR, EN))', funnel['pair_upper_bound']),
         ('Karşılıklı en yakın komşu (LaBSE)', funnel['mutual_nn_candidates']),
         ('Uzunluk oranı 0,4–2,5', funnel['length_ratio_ok']),
         ('Benzerlik eşiği ≥ 0,78', funnel['above_threshold']),
@@ -659,11 +659,27 @@ def _legend_models(fig, keys=MODELS):
     fig.legend(handles=handles, loc='lower center', ncol=len(keys), fontsize=8)
 
 
-def figure_ablation(summary, out):
+def wilson_interval(errors, n, level=0.95):
+    """Wilson score interval of the proportion errors / n."""
+    ci = binomtest(int(errors), int(n)).proportion_ci(confidence_level=level, method='wilson')
+    return ci.low, ci.high
+
+
+def figure_ablation(summary, significance, out):
+    """BLEU against confirmed critical errors, each with its 95% interval: BLEU from the
+    sacreBLEU paired bootstrap (significance.csv), the error rate as a Wilson interval."""
     plt = _plt()
     s = summary.set_index('model').loc[ABLATION]
     x = 100 * s.critical_error_rate_confirmed
     y = s.BLEU
+    bleu_ci = system_intervals(significance, 'BLEU')
+    # Rates are stored to 4 decimals; with 878 pairs that still gives the exact error count.
+    errors = (s.critical_error_rate_confirmed * s.pairs).round().astype(int)
+    rate_ci = {k: wilson_interval(errors[k], s.pairs[k]) for k in ABLATION}
+    x_lo = {k: 100 * rate_ci[k][0] for k in ABLATION}
+    x_hi = {k: 100 * rate_ci[k][1] for k in ABLATION}
+    y_lo = {k: bleu_ci[k][0] for k in ABLATION}
+    y_hi = {k: bleu_ci[k][1] for k in ABLATION}
     fig, ax = plt.subplots(figsize=(6.4, 4.4))
     arrows = [
         ('M2', 'M4', 'LoRA', '-'),
@@ -686,20 +702,34 @@ def figure_ablation(summary, out):
                 'mutation_scale': 12,
             },
         )
-        mx, my = (x[a] + x[b]) / 2, (y[a] + y[b]) / 2
         horizontal = label != 'LoRA'
+        # LoRA labels sit left of the arrow and past its middle, clear of the error bars.
+        share = 0.5 if horizontal else 0.6
+        mx, my = x[a] + share * (x[b] - x[a]), y[a] + share * (y[b] - y[a])
         ax.annotate(
             label,
             (mx, my),
-            xytext=(0, 5) if horizontal else (6, 0),
+            xytext=(0, 5) if horizontal else (-6, 0),
             textcoords='offset points',
             fontsize=7,
             color=MUTED,
-            ha='center' if horizontal else 'left',
+            ha='center' if horizontal else 'right',
             va='bottom' if horizontal else 'center',
         )
     for key in ABLATION:
         colour = COLOURS[base_model(key)]
+        ax.errorbar(
+            x[key],
+            y[key],
+            xerr=[[x[key] - x_lo[key]], [x_hi[key] - x[key]]],
+            yerr=[[y[key] - y_lo[key]], [y_hi[key] - y[key]]],
+            fmt='none',
+            ecolor=colour,
+            elinewidth=1,
+            capsize=2.5,
+            alpha=0.6,
+            zorder=2,
+        )
         ax.scatter(
             x[key],
             y[key],
@@ -721,17 +751,21 @@ def figure_ablation(summary, out):
     ax.set_ylabel('BLEU (yüksek daha iyi)')
     _tr_axis(ax, 'x', 1)
     _tr_axis(ax, 'y', 1)
-    xr, yr = x.max() - x.min(), y.max() - y.min()
-    ax.set_xlim(x.min() - xr * 0.2, x.max() + xr * 0.45)
-    ax.set_ylim(y.min() - yr * 0.3, y.max() + yr * 0.25)
+    left, right = min(x_lo.values()), max(x_hi.values())
+    low, high = min(y_lo.values()), max(y_hi.values())
+    xr, yr = right - left, high - low
+    ax.set_xlim(left - xr * 0.08, right + xr * 0.3)
+    ax.set_ylim(low - yr * 0.12, high + yr * 0.12)
+    ax.text(0.02, 0.97, '↖ en iyi', transform=ax.transAxes, fontsize=7, color=MUTED, va='top')
     ax.grid(color=GRID, linewidth=0.6)
     ax.set_axisbelow(True)
     ax.set_title('2×2 ablasyon: LoRA × noktalama normalleştirmesi', loc='left')
     fig.text(
         0.01,
-        -0.02,
+        -0.05,
         'Dolu daire: ham noktalama; içi boş: normalleştirilmiş. Düz ok LoRA, kesikli ok '
-        'normalleştirme etkisi. 878 test çifti.',
+        'normalleştirme etkisi. 878 test çifti.\nÇubuklar %95 GA: BLEU için sacreBLEU eşli '
+        'bootstrap (1.000 örnek), kritik hata için Wilson aralığı.',
         fontsize=7,
         color=MUTED,
     )
@@ -807,14 +841,50 @@ def gold_connection(data_dir, length_ratio=(0.4, 2.5)):
     return con
 
 
+# Label-only: place and state names in the t-SNE term set that configs/generic_terms.yaml does
+# not list. They keep their points; only their labels are left out, so the labelled terms are
+# domain terms. Term accuracy does not read this list.
+TSNE_UNLABELLED_NAMES = frozenset(
+    {
+        'abd',
+        'afganistan',
+        'almanya',
+        'asya-pasifik',
+        'avrupa birliği',
+        'birleşik krallık',
+        'doğu akdeniz',
+        'filistin',
+        'iran',
+        'israil',
+        'japonya',
+        'karadeniz',
+        'orta doğu',
+        'osmanlı devleti',
+        'rusya federasyonu',
+        'somali',
+        'suriye',
+        'türk devletleri teşkilatı',
+        'ukrayna',
+    }
+)
+
+
+def tsne_unlabelled(generic_terms_path):
+    """tr_keys whose t-SNE label is left out: the frozen generic list plus place/state names."""
+    from defence_mt.terms import load_generic_terms
+
+    return load_generic_terms(generic_terms_path) | TSNE_UNLABELLED_NAMES
+
+
 def tsne_terms(con, top=120, seed=42, model_name='sentence-transformers/LaBSE'):
     """The `top` glossary terms by article count, TR and first EN variant, LaBSE + t-SNE."""
     from sentence_transformers import SentenceTransformer
     from sklearn.manifold import TSNE
 
     terms = con.execute(
-        'SELECT tr_term, en_variants[1] AS en_term, category, n_articles FROM gold_glossary '
-        'WHERE NOT identical_in_both ORDER BY n_articles DESC, tr_key LIMIT $top',
+        'SELECT tr_key, tr_term, en_variants[1] AS en_term, category, n_articles '
+        'FROM gold_glossary WHERE NOT identical_in_both ORDER BY n_articles DESC, tr_key '
+        'LIMIT $top',
         {'top': top},
     ).df()
     model = SentenceTransformer(model_name, device='cpu')
@@ -829,10 +899,111 @@ def tsne_terms(con, top=120, seed=42, model_name='sentence-transformers/LaBSE'):
     )
 
 
-def figure_tsne(points, out, labelled=14):
-    plt = _plt()
+# Label positions tried in order, in points from the term's TR marker: near first, then further
+# out with a leader line.
+LABEL_OFFSETS = [
+    (dx * r, dy * r)
+    for r in (4, 10, 17, 25, 36)
+    for dx, dy in ((1, 1), (1, -1), (-1, 1), (-1, -1), (1, 0), (-1, 0), (0, 1), (0, -1))
+]
+
+
+def _near_any(samples, others, pad):
+    """True if any sample point (display px) lies within `pad` of any other point."""
+    if len(samples) == 0 or len(others) == 0:
+        return False
+    gaps = np.hypot(
+        samples[:, None, 0] - others[None, :, 0], samples[:, None, 1] - others[None, :, 1]
+    )
+    return bool((gaps < pad).any())
+
+
+def _in_box(points, box, pad=0.0):
+    """True if any point (display px) lies inside `box` grown by `pad`."""
+    if len(points) == 0:
+        return False
+    return bool(
+        (
+            (points[:, 0] > box.x0 - pad)
+            & (points[:, 0] < box.x1 + pad)
+            & (points[:, 1] > box.y0 - pad)
+            & (points[:, 1] < box.y1 + pad)
+        ).any()
+    )
+
+
+def place_labels(ax, items, obstacles, limit=None, fontsize=6.5, marker_radius=3.5):
+    """Greedy, deterministic labelling. Each (text, x, y) in order takes the first offset in
+    LABEL_OFFSETS where the text box touches no marker in `obstacles` (data x, y), no earlier
+    label or leader line and not the legend, and stays inside the axes; a leader line, drawn
+    beyond the nearest offsets, must cross no other marker and no label either. A term with no
+    free spot is left out; placing stops at `limit` labels. Returns [(text, (x, y), box)]."""
     from matplotlib import patheffects
 
+    fig = ax.figure
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    pad = marker_radius * fig.dpi / 72
+    markers = ax.transData.transform(np.asarray(obstacles, dtype=float))
+    legend = ax.get_legend()
+    taken = [legend.get_window_extent(renderer)] if legend else []
+    lines = np.empty((0, 2))
+    frame = ax.get_window_extent(renderer)
+    placed = []
+    for text, x, y in items:
+        if limit is not None and len(placed) == limit:
+            break
+        anchor = ax.transData.transform((x, y))
+        others = markers[np.hypot(*(markers - anchor).T) > 0.5]
+        for ox, oy in LABEL_OFFSETS:
+            note = ax.annotate(
+                text,
+                (x, y),
+                xytext=(ox, oy),
+                textcoords='offset points',
+                fontsize=fontsize,
+                ha='left' if ox > 0 else 'right' if ox < 0 else 'center',
+                va='bottom' if oy > 0 else 'top' if oy < 0 else 'center',
+                path_effects=[patheffects.withStroke(linewidth=2.5, foreground='white')],
+                zorder=4,
+            )
+            box = note.get_window_extent(renderer)
+            ok = (
+                box.x0 >= frame.x0
+                and box.x1 <= frame.x1
+                and box.y0 >= frame.y0
+                and box.y1 <= frame.y1
+                and not any(box.overlaps(b) for b in taken)
+            )
+            corners = np.array([[box.x0, box.y0], [box.x1, box.y1]])
+            ok = ok and not _in_box(markers, box, pad) and not _in_box(lines, box, 1)
+            leader = None
+            if ok and max(abs(ox), abs(oy)) > 4:
+                # From the marker edge to the nearest point of the text box.
+                end = np.clip(anchor, corners[0], corners[1])
+                length = np.hypot(*(end - anchor))
+                steps = np.linspace(min(pad * 1.5 / max(length, 1e-9), 1), 1, 24)
+                leader = anchor + steps[:, None] * (end - anchor)
+                ok = not _near_any(leader, others, pad) and not any(
+                    _in_box(leader, b) for b in taken
+                )
+            if not ok:
+                note.remove()
+                continue
+            if leader is not None:
+                xy = ax.transData.inverted().transform(leader[[0, -1]])
+                ax.plot(xy[:, 0], xy[:, 1], color=MUTED, linewidth=0.5, zorder=3)
+                lines = np.vstack([lines, leader])
+            taken.append(box)
+            placed.append((text, (x, y), box))
+            break
+    return placed
+
+
+def figure_tsne(points, out, labelled=14, unlabelled=frozenset()):
+    """Labels the `labelled` most frequent terms whose tr_key is not in `unlabelled`; labels
+    overlap no marker and no other label (see place_labels)."""
+    plt = _plt()
     fig, ax = plt.subplots(figsize=(8, 6.4))
     for r in points.itertuples(index=False):
         ax.plot([r.tr_x, r.en_x], [r.tr_y, r.en_y], color=GRID, linewidth=0.7, zorder=1)
@@ -860,25 +1031,6 @@ def figure_tsne(points, out, labelled=14):
             edgecolor='white',
             linewidth=0.5,
         )
-    span = max(
-        np.ptp(points[['tr_x', 'en_x']].to_numpy()), np.ptp(points[['tr_y', 'en_y']].to_numpy())
-    )
-    placed = []
-    for r in points.itertuples(index=False):
-        if len(placed) == labelled:
-            break
-        # Skip a term whose label would sit on one already drawn.
-        if any(np.hypot(r.tr_x - px, r.tr_y - py) < span * 0.13 for px, py in placed):
-            continue
-        placed.append((r.tr_x, r.tr_y))
-        ax.annotate(
-            f'{r.tr_term} / {r.en_term}',
-            (r.tr_x, r.tr_y),
-            xytext=(4, 4),
-            textcoords='offset points',
-            fontsize=6.5,
-            path_effects=[patheffects.withStroke(linewidth=2.5, foreground='white')],
-        )
     from matplotlib.lines import Line2D
 
     handles = [
@@ -897,6 +1049,26 @@ def figure_tsne(points, out, labelled=14):
     ax.set_xlabel('t-SNE 1')
     ax.set_ylabel('t-SNE 2')
     ax.set_title(f'Terim haritası: en sık {len(points)} sözlük terimi (LaBSE, t-SNE)', loc='left')
+    # Room at the edges for labels of outer points.
+    for axis, cols in (('x', ['tr_x', 'en_x']), ('y', ['tr_y', 'en_y'])):
+        values = points[cols].to_numpy()
+        margin = np.ptp(values) * 0.06
+        getattr(ax, f'set_{axis}lim')(values.min() - margin, values.max() + margin)
+    candidates = points[~points.tr_key.isin(unlabelled)]
+    items = [(f'{r.tr_term} / {r.en_term}', r.tr_x, r.tr_y) for r in candidates.itertuples()]
+    obstacles = np.vstack(
+        [points[['tr_x', 'tr_y']].to_numpy(), points[['en_x', 'en_y']].to_numpy()]
+    )
+    # Frequency order; a term with no free spot gives way to the next one.
+    place_labels(ax, items, obstacles, limit=labelled)
+    fig.text(
+        0.01,
+        0.015,
+        'Etiketli: en sık alan terimleri. Genel kelimeler ve yer/devlet adları etiketlenmedi '
+        '(noktaları haritada).',
+        fontsize=7,
+        color=MUTED,
+    )
     return _save(fig, out / 'tsne_terim_haritasi.png')
 
 
@@ -920,7 +1092,10 @@ def build_tables(results_dir):
     return {'holm': holm_table, 'examples': examples}
 
 
-def build_figures(results_dir, db, gold_reports, tsne=True):
+GENERIC_TERMS = Path(__file__).resolve().parents[2] / 'configs' / 'generic_terms.yaml'
+
+
+def build_figures(results_dir, db, gold_reports, tsne=True, generic_terms=GENERIC_TERMS):
     import duckdb
 
     results_dir = Path(results_dir)
@@ -932,7 +1107,9 @@ def build_figures(results_dir, db, gold_reports, tsne=True):
     with duckdb.connect(str(db), read_only=True) as con:
         paths.append(figure_funnel(con, out))
         if tsne:
-            paths.append(figure_tsne(tsne_terms(con), out))
+            paths.append(
+                figure_tsne(tsne_terms(con), out, unlabelled=tsne_unlabelled(generic_terms))
+            )
     report = json.loads((Path(gold_reports) / 'alignment_threshold.json').read_text())
     paths.append(figure_confusion(report, out))
     logs = {
@@ -942,7 +1119,7 @@ def build_figures(results_dir, db, gold_reports, tsne=True):
     paths.append(figure_loss(logs, out))
     paths.append(figure_models(summary, significance, out))
     paths.append(figure_categories(pd.read_csv(comparison / 'by_category.csv'), out))
-    paths.append(figure_ablation(summary, out))
+    paths.append(figure_ablation(summary, significance, out))
     paths.append(
         figure_possessive(
             pd.read_csv(comparison / 'punctuation.csv'),

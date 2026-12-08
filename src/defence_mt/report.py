@@ -345,7 +345,10 @@ def system_intervals(significance, metric):
 def _plt():
     import matplotlib
 
-    matplotlib.use('Agg')
+    # Headless PNG output. A notebook's inline backend is kept: switching away from it and back
+    # stops the notebook's own later plt.show() calls from drawing.
+    if 'inline' not in matplotlib.get_backend():
+        matplotlib.use('Agg')
     import matplotlib.pyplot as plt
 
     plt.rcParams.update(
@@ -764,6 +767,44 @@ def figure_possessive(test, validation, out):
     _legend_models(fig, ABLATION)
     fig.tight_layout(rect=(0, 0.07, 1, 0.95))
     return _save(fig, out / 'iyelik_koruma.png')
+
+
+GOLD_PARQUET = {
+    'gold_sentences': 'sentences.parquet',
+    'gold_alignment_candidates': 'alignment_candidates.parquet',
+    'gold_sentence_pairs': 'sentence_pairs.parquet',
+    'gold_glossary': 'glossary.parquet',
+}
+# The funnel steps figure_funnel reads, as sql/gold.sql computes them.
+FUNNEL_SQL = """
+CREATE VIEW gold_alignment_funnel AS
+SELECT 'kept_tr' AS step, count_if(side = 'tr' AND status = 'ok') AS n FROM gold_sentences
+UNION ALL SELECT 'kept_en', count_if(side = 'en' AND status = 'ok') FROM gold_sentences
+UNION ALL SELECT 'pair_upper_bound', sum(max_pairs) FROM (
+    SELECT least(count_if(side = 'tr'), count_if(side = 'en')) AS max_pairs
+    FROM gold_sentences WHERE status = 'ok' GROUP BY article_id
+)
+UNION ALL SELECT 'mutual_nn_candidates', count(*) FROM gold_alignment_candidates
+UNION ALL SELECT 'length_ratio_ok', count_if(length_ratio BETWEEN $low AND $high)
+    FROM gold_alignment_candidates
+UNION ALL SELECT 'above_threshold', count(*) FROM gold_sentence_pairs
+"""
+
+
+def gold_connection(data_dir, length_ratio=(0.4, 2.5)):
+    """In-memory DuckDB over the gold parquet files (the Colab data folder has no corpus.duckdb),
+    with the tables figure_funnel and tsne_terms read."""
+    import duckdb
+
+    data_dir = Path(data_dir)
+    con = duckdb.connect()
+    for table, name in GOLD_PARQUET.items():
+        path = str(data_dir / name).replace("'", "''")
+        con.execute(f"CREATE VIEW {table} AS SELECT * FROM read_parquet('{path}')")
+    low, high = (float(x) for x in length_ratio)
+    # Prepared parameters are not allowed in a view, so the bounds are inlined as numbers.
+    con.execute(FUNNEL_SQL.replace('$low', repr(low)).replace('$high', repr(high)))
+    return con
 
 
 def tsne_terms(con, top=120, seed=42, model_name='sentence-transformers/LaBSE'):

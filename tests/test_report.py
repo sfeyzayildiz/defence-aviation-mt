@@ -215,3 +215,39 @@ def test_real_holm_family():
     assert len(table) == 8
     lost = table[table['anlamlılığını_kaybetti']]
     assert list(lost['karşılaştırma'] + ' ' + lost['kritik hata']) == ['M2–M4norm doğrulanmış']
+
+
+def test_gold_connection_counts_funnel_from_parquet(tmp_path):
+    pd.DataFrame(
+        {
+            'article_id': [1, 1, 1, 1, 2, 2, 2],
+            'side': ['tr', 'tr', 'en', 'en', 'tr', 'en', 'en'],
+            'status': ['ok', 'ok', 'ok', 'short', 'ok', 'ok', 'ok'],
+        }
+    ).to_parquet(tmp_path / 'sentences.parquet')
+    pd.DataFrame({'length_ratio': [0.3, 1.0, 2.5, 2.6]}).to_parquet(
+        tmp_path / 'alignment_candidates.parquet'
+    )
+    pd.DataFrame({'pair_id': ['a', 'b']}).to_parquet(tmp_path / 'sentence_pairs.parquet')
+    pd.DataFrame(
+        {
+            'tr_key': ['x'],
+            'tr_term': ['X'],
+            'en_variants': [['Y']],
+            'n_articles': [1],
+            'category': ['aviation'],
+            'identical_in_both': [False],
+        }
+    ).to_parquet(tmp_path / 'glossary.parquet')
+    con = report.gold_connection(tmp_path)
+    funnel = dict(con.execute('SELECT step, n FROM gold_alignment_funnel').fetchall())
+    # article 1: min(2 tr, 1 en) = 1; article 2: min(1, 2) = 1
+    assert funnel == {
+        'kept_tr': 3,
+        'kept_en': 3,
+        'pair_upper_bound': 2,
+        'mutual_nn_candidates': 4,
+        'length_ratio_ok': 2,
+        'above_threshold': 2,
+    }
+    assert con.execute('SELECT en_variants[1] FROM gold_glossary').fetchone() == ('Y',)

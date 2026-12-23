@@ -12,16 +12,13 @@ tested whether the models keep "safety" and "security" apart.
 **Main findings**
 
 1. LoRA raised BLEU by 2.3 points but did not reduce critical errors.
-2. Normalising punctuation before translation halved the confirmed critical errors, with no
-   training. The gain is narrow: it comes almost entirely from the 37 test sentences (of 878) with
+2. For the base model, normalising punctuation before translation halved the confirmed critical
+   errors, with no training. The gain is narrow: it comes almost entirely from the 37 test sentences (of 878) with
    a long dash. Elsewhere the rate barely changes (2.1% to 2.0%).
 3. The model with the best BLEU still writes "security" for `emniyet` (safety) in about a third of
    the sentences I tested. BLEU, chrF++ and COMET do not show this.
 
 ![BLEU against confirmed critical error rate for four NLLB variants](docs/ablation.png)
-
-*Figure labels are in Turkish. x: confirmed critical error rate (lower is better), y: BLEU (higher
-is better). Hollow markers use normalised punctuation.*
 
 ## Results
 
@@ -34,12 +31,15 @@ Frozen test set: 878 sentence pairs from 129 articles published in 2026.
 | M2 NLLB-200 600M | 37.66 | 64.19 | 0.882 | 85.0% | 4.1% |
 | M2norm = M2 + punctuation fix | 37.64 | 64.30 | 0.883 | 84.9% | **2.1%** |
 | M4 = M2 + LoRA | 39.95 | 66.10 | 0.884 | **88.2%** | 5.1% |
-| M4norm = LoRA + punctuation fix | **40.06** | **66.36** | **0.886** | 87.9% | 2.5% |
+| M4norm = LoRA trained and run on fixed punctuation | **40.06** | **66.36** | **0.886** | 87.9% | 2.5% |
 
-"Confirmed" means the missing item also appears in the reference translation.
+"Confirmed" means the missing item also appears in the reference translation. All scores, intervals
+and tests are in [`docs/results/`](docs/results).
 
 - The punctuation fix lowers confirmed critical errors for both NLLB and the LoRA model (exact
   McNemar test, Holm-corrected p < 0.001).
+- The two cases are not the same. M2norm is M2 with a different input. M4norm was trained again on
+  normalised text, so its gain over M4 mixes the input fix with the new training run.
 - LoRA alone raises them from 4.1% to 5.1%. This is not significant after correction (p = 0.157),
   but the rise in all flagged errors, 5.2% to 7.1%, is (p = 0.006).
 - M4norm against plain NLLB (2.5% against 4.1%) is not significant after correction (p = 0.060).
@@ -118,7 +118,7 @@ evaluation
 | `src/defence_mt/lora.py`, `punctuation.py` | fine-tuning and the punctuation fix |
 | `src/defence_mt/evaluate.py`, `critical.py` | metrics, significance tests, critical errors |
 | `src/defence_mt/safety_set.py`, `gate.py` | safety/security set and the translation gate |
-| `src/defence_mt/data_report.py` | writes the data report |
+| `src/defence_mt/data_report.py`, `report.py` | write the data report, the figure and `docs/results/` |
 | `notebooks/bil482_project.ipynb` | the full experiment on Colab (in Turkish, needs the data) |
 
 ## Run
@@ -143,6 +143,22 @@ python -m defence_mt.align candidates
 
 DergiPark changes over time, so a new harvest will not match the frozen test set exactly.
 
+## Related work
+
+None of the parts is new on its own:
+
+- [SALTED](https://aclanthology.org/2022.findings-emnlp.379) (Raunak et al., 2022) uses rule-based
+  detectors to find rare translation errors, including numbers and units.
+- Turkish–English corpora have been built from abstracts before: from cardiology journals
+  ([Doğru et al., 2018](https://ddd.uab.cat/pub/caplli/2018/196871/dogru_martin-mor_aguilar-amat.pdf);
+  [TRENCARD](https://arxiv.org/abs/2409.02667)) and from postgraduate theses
+  ([Sel et al., 2021](https://dergipark.org.tr/en/pub/bbd/article/990959)).
+- Gaps in the NLLB-200 vocabulary have been reported, for example for
+  [Chinese characters](https://community.libretranslate.com/t/finetuning-and-curating-nllb-200-with-opennmt-py/697).
+
+This project puts them together for defence and aviation text and asks what fine-tuning and a simple
+input fix each do to such errors. The safety/security set and the gate were made for this project.
+
 ## Limitations
 
 - **Alignment noise:** on 60 hand-labelled pairs, precision was 0.84 (95% CI 0.73–0.93). Some
@@ -152,6 +168,10 @@ DergiPark changes over time, so a new harvest will not match the frozen test set
   measured.
 - **Safety/security scores are word counts**, not a judgement of each translation.
 - **One seed:** each LoRA model was trained once.
+- **Sentences are not independent:** the tests count 878 sentences, but these come from 129
+  articles. Borderline p-values should be read with care.
+- **Cut outputs:** 6 to 8 of the 878 translations of each NLLB model stop in the middle of a
+  sentence at the token limit.
 - **LLM baseline is partial:** TranslateGemma was run on the safety/security set only, not on the
   878 test sentences.
 - **Found on test outputs:** I noticed the punctuation problem there, so the normalised models are

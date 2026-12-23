@@ -20,8 +20,8 @@ missing or changed numbers, percentages, units and acronyms. I also tested wheth
    errors on the test set, with no training. The gain is narrow: it comes almost entirely from the 37
    test sentences (of 878) with a long dash. Elsewhere the rate barely changes (2.1% to 2.0%).
    On 828 training sentences where the fix changes the input, errors fell from 80 to 63 (p = 0.021).
-3. The LoRA model wrote "security" for `emniyet` (safety) in 13 of 38 sentences it was not trained on;
-   the base model did so in 8. The LoRA model has the best BLEU, chrF++ and COMET of all NLLB
+3. The LoRA model wrote "security" for `emniyet` (safety) in 13 of 38 sentences it was not trained on
+   (12 in each of two more training runs); the base model did so in 8. The LoRA model has the best BLEU, chrF++ and COMET of all NLLB
    variants, so these scores do not show the problem.
 4. A local 4B LLM (TranslateGemma) with three similar training pairs in the prompt (LaBSE + FAISS)
    scores higher on the test set than the LoRA model: BLEU 42.4 against 40.1. Critical errors are about
@@ -90,6 +90,20 @@ LoRA helps more here than on the test set, and it lowers the errors (M2norm agai
 new, p = 0.022). The LoRA checkpoints were picked on these pairs, which favours LoRA a little. Another
 difference is the year: the training data ends in 2025 and the test articles are from 2026.
 
+**Other seeds.** I trained M4norm two more times with [`lora_seeds.ipynb`](notebooks/lora_seeds.ipynb);
+only the seed changed ([all scores](docs/results/lora_seeds.csv)):
+
+| Run | BLEU, test | Flagged errors, test | Confirmed errors, test | Confirmed errors, validation | `emniyet` → security (of 38) |
+|---|---:|---:|---:|---:|---:|
+| M2norm (no LoRA) | 37.64 | 29 | 18 | 11 | 8 |
+| M4norm, seed 42 | 40.06 | 41 | 22 | 3 | 13 |
+| M4norm, seed 43 | 40.10 | 37 | 19 | 3 | 12 |
+| M4norm, seed 44 | 39.93 | 40 | 21 | 4 | 12 |
+
+The three runs agree: LoRA raises BLEU, does not lower the confirmed errors on the test set, and lowers
+them on the validation set. The same 10 `emniyet` sentences are wrong in all three. All other tables use
+seed 42.
+
 **Does the punctuation fix hold elsewhere?** I found it on the test set, so I
 wrote down a test first and then ran it on training sentences. Plain NLLB was not fine-tuned on them,
 but I cannot know whether they were in its original training data. The test passed: 80 confirmed errors
@@ -119,8 +133,8 @@ which were used to pick the LoRA checkpoint ([scores](docs/results/rag_unseen.cs
 
 - LoRA did not make fewer mistakes, it moved them to one side: 9 sentences changed from "safety" to
   "security" and none the other way. Five of these became wrong and four became right.
-- The set is small (the 38 `emniyet` sentences come from 19 articles), and four of the five new errors are test sentences where I first noticed the
-  problem. This is a lead to follow, not proof that LoRA causes it.
+- The set is small (the 38 `emniyet` sentences come from 19 articles), and four of the five new errors
+  are test sentences where I first noticed the problem. This is a lead to follow, not proof that LoRA causes it.
 - The three systems make 12, 13 and 10 mistakes in total. That is too close to rank them.
 
 ## Retrieval-augmented LLM
@@ -226,7 +240,7 @@ evaluation
 | `src/defence_mt/evaluate.py`, `critical.py` | metrics, significance tests, critical errors |
 | `src/defence_mt/safety_set.py`, `gate.py` | safety/security set and the translation gate |
 | `src/defence_mt/retry.py`, `demo.py` | second attempt for flagged sentences, browser demo |
-| `src/defence_mt/punctuation_check.py`, `seeds.py` | punctuation fix on other data, script to train LoRA with other seeds |
+| `src/defence_mt/punctuation_check.py`, `seeds.py` | punctuation fix on other data, LoRA training with other seeds |
 | `src/defence_mt/audit.py` | sample and scores for checking the critical error detector |
 | `src/defence_mt/retrieval.py`, `rag.py` | FAISS retrieval (article-excluded) and RAG evaluation |
 | `src/defence_mt/data_report.py`, `report.py` | write the data report, the figure and `docs/results/` |
@@ -286,7 +300,7 @@ input fix each do to such errors. The safety/security set and the gate were made
   44% of the real errors (95% CI 31–66%); it misses, for example, acronyms left in Turkish
   ([scores](docs/results/detector_audit.csv)).
 - **Safety/security scores are word counts**, not a judgement of each translation.
-- **One seed:** each LoRA model was trained once.
+- **Few seeds:** M4norm was trained three times, M4 only once.
 - **Sentences are not independent:** the p-values treat them as if they were. The article-level
   intervals above are the safer ones to read.
 - **Cut outputs:** 6 to 8 of the 878 translations of each NLLB model stop in the middle of a

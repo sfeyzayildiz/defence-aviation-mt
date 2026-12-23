@@ -34,6 +34,7 @@ def key():
             'pair_id': [str(i) for i in range(8)],
             'system': 'a',
             'flagged': [True] * 4 + [False] * 4,
+            'confirmed': [True] * 2 + [False] * 6,
             'group_size': [10] * 4 + [40] * 4,
         }
     )
@@ -47,10 +48,18 @@ def test_recall_weights_the_groups_by_their_size():
     row = table.iloc[0]
     assert unsure == 0
     assert row.precision == 0.75  # 3 of 4 flags
+    assert (row.confirmed_checked, row.confirmed_errors) == (2, 2)
     assert row.recall == pytest.approx(7.5 / 17.5, abs=0.001)  # 7.5 found, 10 missed
 
 
 def test_empty_labels_are_refused():
     labels = pd.DataFrame({'row': range(1, 9), 'keeps_all': [None] * 8})
-    with pytest.raises(ValueError, match='must be y, n'):
+    with pytest.raises(ValueError, match='no row is labelled'):
         score(labels, key())
+
+
+def test_unlabelled_rows_are_left_out():
+    answers = ['n', 'y', None, None, 'y', 'y', None, None]
+    table, _ = score(pd.DataFrame({'row': range(1, 9), 'keeps_all': answers}), key(), samples=20)
+    assert table.iloc[0].flagged_checked == 2
+    assert table.iloc[0].unflagged_checked == 2

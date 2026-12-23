@@ -1,0 +1,5 @@
+run,test_BLEU,test_chrF2++,test_errors,test_errors_confirmed,validation_BLEU,validation_chrF2++,validation_errors,validation_errors_confirmed,emniyet_confused,guvenlik_confused
+"M2norm, first",37.6367,64.3022,29,18,36.1674,61.9973,24,11,8,4
+"M2norm, retry",37.6443,64.3319,27,15,36.2075,62.002,21,9,5,4
+"M4norm, first",40.0588,66.3622,41,22,41.1652,66.5273,22,3,13,0
+"M4norm, retry",40.1618,66.4059,33,15,41.1647,66.5249,19,2,6,0

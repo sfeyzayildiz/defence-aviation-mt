@@ -62,11 +62,12 @@ def draw(pairs, outputs, config, flagged=FLAGGED, unflagged=UNFLAGGED, seed=SEED
             free = table[~table.pair_id.isin(used)]
             chosen = free.sample(n=min(size, len(free)), random_state=rng)
             used |= set(chosen.pair_id)
+            chosen = chosen.rename(columns={'critical_error_confirmed': 'confirmed'})
             parts.append(chosen.assign(system=system, flagged=wanted, group_size=len(table)))
     rows = pd.concat(parts).sample(frac=1, random_state=rng).reset_index(drop=True)
     rows.insert(0, 'row', rows.index + 1)
     labels = rows[['row', 'tr', 'en', 'translation']].assign(keeps_all='', note='')
-    return labels, rows[['row', 'pair_id', 'system', 'flagged', 'group_size']]
+    return labels, rows[['row', 'pair_id', 'system', 'flagged', 'confirmed', 'group_size']]
 
 
 def _estimate(table):
@@ -84,10 +85,13 @@ def score(labels, key, samples=2000, seed=SEED):
     labels = labels.assign(
         keeps_all=labels.keeps_all.fillna('').astype(str).str.strip().str.lower()
     )
-    wrong = sorted(set(labels.keeps_all) - set(LABELS))
+    wrong = sorted(set(labels.keeps_all) - {*LABELS, ''})
     if wrong:
         raise ValueError(f'labels must be y, n or ?; found {wrong}')
-    table = key.merge(labels[['row', 'keeps_all']], on='row', validate='1:1')
+    # The rows are in random order, so the ones labelled so far are a random part of the sample.
+    table = key.merge(labels.loc[labels.keeps_all != '', ['row', 'keeps_all']], on='row')
+    if table.empty:
+        raise ValueError('no row is labelled')
     unsure = int((table.keeps_all == '?').sum())
     table = table[table.keeps_all != '?'].assign(error=lambda d: d.keeps_all == 'n')
     rng = np.random.default_rng(seed)
@@ -107,6 +111,8 @@ def score(labels, key, samples=2000, seed=SEED):
                 'system': name,
                 'flagged_checked': len(flagged),
                 'flagged_errors': int(flagged.error.sum()),
+                'confirmed_checked': int(flagged.confirmed.sum()),
+                'confirmed_errors': int(flagged.error[flagged.confirmed].sum()),
                 'unflagged_checked': int((~part.flagged).sum()),
                 'unflagged_errors': int(part.error[~part.flagged].sum()),
                 'precision': round(precision, 3),
@@ -145,14 +151,15 @@ def main(argv=None):
         key.to_csv(key_path, index=False)
         print(f'{len(labels)} rows to label in {labels_path}')
         return
-    table, unsure = score(
-        pd.read_csv(labels_path, encoding='utf-8-sig', sep=None, engine='python'),
-        pd.read_csv(key_path),
-    )
+    labels = pd.read_csv(labels_path, encoding='utf-8-sig', sep=None, engine='python')
+    key = pd.read_csv(key_path)
+    table, unsure = score(labels, key)
     print(table.to_string(index=False))
     print(f'{unsure} rows left out as unsure')
     if args.report:
         table.to_csv(args.report / 'detector_audit.csv', index=False)
+        answers = labels[['row', 'keeps_all']].merge(key, on='row').drop(columns='row')
+        answers.to_csv(args.report / 'detector_audit_labels.csv', index=False)
 
 
 if __name__ == '__main__':

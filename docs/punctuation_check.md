@@ -7,9 +7,9 @@ checks the same comparison, NLLB with and without the fix (M2 against M2norm), o
 
 Written before the training pairs were translated. The validation scores were already known.
 
-- **Data:** training pairs. M2 is the published NLLB-200 model and was never trained on this corpus,
-  so these pairs are new to it. The character map was chosen on training and validation text, by
-  looking at which characters the tokenizer cannot read, not at any translation.
+- **Data:** training pairs. M2 is the published NLLB-200 model and was not fine-tuned on these pairs.
+  Whether they were in its original training data is not known. The character map was chosen on training
+  and validation text, by looking at which characters the tokenizer cannot read, not at any translation.
 - **Sentences:** only those whose source the map changes and that have a number, percentage, unit or
   acronym kept by the reference. In all others the two systems get the same input or cannot make a
   confirmed error.
@@ -19,9 +19,13 @@ Written before the training pairs were translated. The validation scores were al
 - **Settings:** same weights, beam size and length limits as in the main experiment, on a CPU in
   32-bit precision.
 
-One change after the protocol: PyTorch was too slow on the CPU, so I stopped that run before it wrote any
-output and used CTranslate2 with the same weights for both systems. On 97 test sentences it gave the
-same text as the original GPU run in 87 cases, and in 33 of the 37 with a long dash.
+Two changes after the protocol:
+
+- PyTorch was too slow on the CPU, so I stopped that run before it wrote any output and used CTranslate2
+  with the same weights for both systems. On 97 test sentences it gave the same text as the original GPU
+  run in 87 cases, and in 33 of the 37 with a long dash.
+- The first version said that the training pairs were new to M2. I cannot know that, so I corrected the
+  sentence. The test itself did not change.
 
 ## Results
 
@@ -36,7 +40,7 @@ percentage points, from resampling whole articles.
 | Validation, all sentences | 1,022 | 16 | 11 | 5 | 0 | 0.063 | −0.5 [−1.0, −0.1] |
 | Test, all sentences (where I found it) | 878 | 36 | 18 | 19 | 1 | < 0.001 | −2.1 [−3.2, −1.1] |
 
-- **The fix holds on new sentences.** The primary test passes, so this part is no longer only
+- **The fix also holds outside the test set.** The primary test passes, so this part is no longer only
   exploratory.
 - **The size on the test set does not carry over.** There the errors halved. Among the affected training
   sentences they fell by about a fifth, and only 3 of the 1,022 validation sentences have a long dash,

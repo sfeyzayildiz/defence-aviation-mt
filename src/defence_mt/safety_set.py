@@ -168,6 +168,37 @@ def translate_seq2seq(texts, spec, batch_size=8, device='cpu', beams=4, candidat
     return outputs
 
 
+def translate_ctranslate2(texts, spec, folder, beams=4, candidates=1):
+    """translate_seq2seq for an NLLB model converted with CTranslate2, which is faster on a CPU:
+
+    ct2-transformers-converter --model facebook/nllb-200-distilled-600M --revision <revision> \\
+        --quantization float32 --output_dir <folder>
+    """
+    import ctranslate2
+    from transformers import AutoTokenizer
+
+    source_language, target_language = spec['languages']
+    tokenizer = AutoTokenizer.from_pretrained(
+        spec['id'], revision=spec['revision'], src_lang=source_language, tgt_lang=target_language
+    )
+    max_source, max_target = spec['limits']
+    encoded = tokenizer(list(texts), truncation=True, max_length=max_source)['input_ids']
+    results = ctranslate2.Translator(str(folder)).translate_batch(
+        [tokenizer.convert_ids_to_tokens(ids) for ids in encoded],
+        target_prefix=[[target_language]] * len(encoded),
+        beam_size=beams,
+        num_hypotheses=candidates,
+        max_decoding_length=max_target,
+        max_batch_size=max(1, 32 // beams),  # wide beams need much memory
+    )
+    outputs = []
+    for result in results:
+        ids = [tokenizer.convert_tokens_to_ids(h[1:]) for h in result.hypotheses]
+        found = [tokenizer.decode(i, skip_special_tokens=True).strip() for i in ids]
+        outputs.append(found if candidates > 1 else found[0])
+    return outputs
+
+
 def translate_ollama(texts, model, url=OLLAMA):
     """One request per sentence to a local Ollama server, without sampling."""
     outputs = []

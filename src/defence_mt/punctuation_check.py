@@ -14,7 +14,7 @@ every other sentence M2 and M2norm get the same input, or no confirmed error is 
 
 Usage:
   python -m defence_mt.punctuation_check translate --pairs <gold>/sentence_pairs.parquet
-  python -m defence_mt.punctuation_check score --pairs ... --validation <outputs>/validation
+  python -m defence_mt.punctuation_check score --pairs ... --outputs <notebook outputs>
 """
 
 import argparse
@@ -29,7 +29,7 @@ from defence_mt.report import CRITICAL_METRICS, article_level
 
 ROOT = Path(__file__).resolve().parents[2]
 LONG_DASH = '[–—]'
-VALIDATION_PAIRS = [('M2', 'M2norm'), ('M4', 'M4norm'), ('M2', 'M4'), ('M2norm', 'M4norm')]
+COMPARISONS = [('M2', 'M2norm'), ('M4', 'M4norm'), ('M2', 'M4'), ('M2norm', 'M4norm')]
 
 
 def affected(pairs, config):
@@ -98,25 +98,37 @@ def load_hypotheses(folder, systems, pairs):
     return outputs
 
 
-def score(pairs, validation, training, config):
+def by_dash(rows, outputs, config, name):
+    """M2 against M2norm, split by whether the source has a long dash."""
+    dash = rows.tr.str.contains(LONG_DASH).to_numpy()
     parts = []
-    if validation:
-        rows = pairs[pairs.split == 'validation'].reset_index(drop=True)
-        systems = ('M2', 'M2norm', 'M4', 'M4norm')
-        outputs = load_hypotheses(validation, systems, rows)
-        parts.append(compare(rows, outputs, VALIDATION_PAIRS, config, 'validation'))
+    for label, mask in (('long dash', dash), ('no long dash', ~dash)):
+        texts = {
+            k: [h for h, m in zip(outputs[k], mask, strict=True) if m] for k in ('M2', 'M2norm')
+        }
+        part = rows[mask].reset_index(drop=True)
+        parts.append(compare(part, texts, [('M2', 'M2norm')], config, f'{name}, {label}'))
+    return parts
+
+
+def score(pairs, outputs_dir, training, config):
+    """outputs_dir: notebook outputs with predictions/ (test) and validation/, or None.
+    training: folder with the translations of this module, or None."""
+    parts = []
+    systems = ('M2', 'M2norm', 'M4', 'M4norm')
+    for split, folder in (('test', 'predictions'), ('validation', 'validation')):
+        if outputs_dir:
+            rows = pairs[pairs.split == split].reset_index(drop=True)
+            outputs = load_hypotheses(Path(outputs_dir) / folder, systems, rows)
+            parts.append(compare(rows, outputs, COMPARISONS, config, split))
+            if split == 'test':
+                parts += by_dash(rows, outputs, config, split)
     if training:
         rows = affected(pairs[pairs.split == 'train'], config)
         outputs = load_hypotheses(training, ('M2', 'M2norm'), rows)
-        comparison = [('M2', 'M2norm')]
-        parts.append(compare(rows, outputs, comparison, config, 'training, affected'))
-        dash = rows.tr.str.contains(LONG_DASH).to_numpy()
-        for name, mask in (('long dash', dash), ('no long dash', ~dash)):
-            part = {k: [h for h, m in zip(v, mask, strict=True) if m] for k, v in outputs.items()}
-            table = compare(
-                rows[mask].reset_index(drop=True), part, comparison, config, f'training, {name}'
-            )
-            parts.append(table)
+        name = 'training, affected'
+        parts.append(compare(rows, outputs, [('M2', 'M2norm')], config, name))
+        parts += by_dash(rows, outputs, config, 'training')
     return pd.concat(parts, ignore_index=True)
 
 
@@ -127,14 +139,15 @@ def main(argv=None):
     parser.add_argument('step', choices=['translate', 'score'])
     parser.add_argument('--pairs', type=Path, required=True, help='sentence_pairs.parquet')
     parser.add_argument('--work', type=Path, default=ROOT / 'data' / 'punctuation_check')
-    parser.add_argument('--validation', type=Path, help='saved validation outputs')
+    parser.add_argument('--outputs', type=Path, help='notebook outputs')
+    parser.add_argument('--ctranslate2', type=Path, help='converted model, faster on a CPU')
     parser.add_argument('--report', type=Path, help='write the score table to this folder')
     args = parser.parse_args(argv)
     config = load_config()
     pairs = pd.read_parquet(args.pairs).astype({'pair_id': str, 'article_id': str})
 
     if args.step == 'translate':
-        from defence_mt.safety_set import MODELS, translate_seq2seq
+        from defence_mt.safety_set import MODELS, translate_ctranslate2, translate_seq2seq
 
         rows = affected(pairs[pairs.split == 'train'], config)
         args.work.mkdir(parents=True, exist_ok=True)
@@ -143,15 +156,18 @@ def main(argv=None):
             'M2norm': [normalise_text(t, config['punctuation']['map']) for t in rows.tr],
         }
         for system, texts in sources.items():
-            hyps = translate_seq2seq(texts, MODELS['M2'])
+            if args.ctranslate2:
+                hyps = translate_ctranslate2(texts, MODELS['M2'], args.ctranslate2)
+            else:
+                hyps = translate_seq2seq(texts, MODELS['M2'])
             table = pd.DataFrame({'pair_id': rows.pair_id, 'hyp': hyps})
             table.to_parquet(args.work / f'{system}.parquet', index=False)
             print(f'{system}: {len(table)} sentences', flush=True)
         return
     training = args.work if (args.work / 'M2norm.parquet').exists() else None
-    if not (args.validation or training):
-        parser.error('nothing to score: give --validation or run translate first')
-    table = score(pairs, args.validation, training, config)
+    if not (args.outputs or training):
+        parser.error('nothing to score: give --outputs or run translate first')
+    table = score(pairs, args.outputs, training, config)
     print(table.to_string(index=False))
     if args.report:
         table.to_csv(args.report / 'punctuation_check.csv', index=False)

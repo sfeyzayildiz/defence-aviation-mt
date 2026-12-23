@@ -9,9 +9,11 @@ The gate and the critical error score share their rules, so a lower error rate a
 partly built in. What the numbers show is how often the model already had a better answer among its
 beams; whether the new sentence is a better translation has to be read by a person.
 
-Usage:
-  python -m defence_mt.retry run --pairs <gold>/sentence_pairs.parquet \\
-      --first <outputs>/M4norm.parquet --adapter <lora_norm>/adapter --out data/retry/M4norm.parquet
+Usage (test and validation sentences only):
+  python -m defence_mt.retry run --data <gold> --adapter <lora_norm>/adapter \\
+      --first <outputs>/predictions/M4norm.parquet <outputs>/validation/M4norm.parquet \\
+      --out data/retry/M4norm.parquet
+  python -m defence_mt.retry score --data <gold> --out data/retry
 """
 
 import argparse
@@ -19,7 +21,9 @@ from pathlib import Path
 
 import pandas as pd
 
+from defence_mt.evaluate import load_config
 from defence_mt.gate import load_settings, prepare, review
+from defence_mt.safety_set import SET_PATH
 
 BEAMS = 12
 CANDIDATES = 12
@@ -53,33 +57,67 @@ def retry(sources, first, translate, settings):
     )
 
 
-def nllb_candidates(adapter=None, device='cpu'):
-    from defence_mt.safety_set import MODELS, translate_seq2seq
+def nllb_candidates(adapter=None, device='cpu', ctranslate2=None):
+    """ctranslate2: folder with the converted model (LoRA already merged), used instead."""
+    from defence_mt.safety_set import MODELS, translate_ctranslate2, translate_seq2seq
 
+    if ctranslate2:
+        return lambda texts: translate_ctranslate2(
+            texts, MODELS['M2'], ctranslate2, beams=BEAMS, candidates=CANDIDATES
+        )
     spec = {**MODELS['M2'], 'adapter': adapter}
     return lambda texts: translate_seq2seq(
         texts, spec, batch_size=4, device=device, beams=BEAMS, candidates=CANDIDATES
     )
 
 
+def score_runs(rows, contrast, tables, config):
+    """First and final text of every system: quality and errors on the test and validation
+    sentences, and safety/security confusions outside the training data (seeds.score)."""
+    from defence_mt.seeds import score
+
+    outputs = {}
+    for system, table in tables.items():
+        table = table.set_index('pair_id')
+        outputs[f'{system}, first'] = table['first']
+        outputs[f'{system}, retry'] = table.hyp
+    return score(rows, contrast, outputs, config)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument('step', choices=['run'])
-    parser.add_argument('--pairs', type=Path, required=True)
-    parser.add_argument('--first', type=Path, required=True, help='pair_id, hyp of the first run')
+    parser.add_argument('step', choices=['run', 'score'])
+    parser.add_argument('--data', type=Path, required=True, help='folder with the gold tables')
+    parser.add_argument('--first', type=Path, nargs='+', help='tables with pair_id and hyp')
     parser.add_argument('--adapter', type=Path, help='LoRA adapter folder; without it plain NLLB')
     parser.add_argument('--device', default='cpu')
-    parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--ctranslate2', type=Path, help='converted model, faster on a CPU')
+    parser.add_argument('--out', type=Path, required=True, help='run: file, score: its folder')
+    parser.add_argument('--report', type=Path, help='write retry.csv to this folder')
     args = parser.parse_args(argv)
-    pairs = pd.read_parquet(args.pairs).astype({'pair_id': str}).set_index('pair_id')
-    first = pd.read_parquet(args.first).astype({'pair_id': str})
+
+    from defence_mt.seeds import held_out
+
+    rows = held_out(args.data)
+    if args.step == 'score':
+        contrast = pd.read_csv(SET_PATH, dtype={'pair_id': str, 'article_id': str})
+        tables = {p.stem: pd.read_parquet(p) for p in sorted(args.out.glob('*.parquet'))}
+        table = score_runs(rows, contrast, tables, load_config())
+        print(table.to_string(index=False))
+        if args.report:
+            table.to_csv(args.report / 'retry.csv', index=False)
+        return
+    if not args.first:
+        parser.error('run needs --first')
+    pairs = rows.set_index('pair_id')
+    first = pd.concat([pd.read_parquet(p) for p in args.first]).astype({'pair_id': str})
     first = first[first.pair_id.isin(pairs.index)].reset_index(drop=True)
     table = retry(
         pairs.tr.loc[first.pair_id].tolist(),
         first.hyp.fillna('').tolist(),
-        nllb_candidates(args.adapter, args.device),
+        nllb_candidates(args.adapter, args.device, args.ctranslate2),
         load_settings(),
     )
     table.insert(0, 'pair_id', first.pair_id)

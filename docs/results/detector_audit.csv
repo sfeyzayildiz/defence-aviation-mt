@@ -1,0 +1,5 @@
+system,flagged_checked,flagged_errors,confirmed_checked,confirmed_errors,unflagged_checked,unflagged_errors,precision,precision_low,precision_high,recall,recall_low,recall_high
+all,58,43,36,32,89,8,0.732,0.638,0.831,0.436,0.312,0.659
+M2norm,19,16,10,9,30,2,0.842,0.684,1.0,0.484,0.273,1.0
+M4norm,20,19,15,15,29,3,0.95,0.85,1.0,0.498,0.309,1.0
+rag,19,8,11,8,30,3,0.421,0.211,0.632,0.301,0.139,1.0

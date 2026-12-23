@@ -1,0 +1,7 @@
+metric,system_a,system_b,score_a,score_b,ci95_a,ci95_b,delta_b_minus_a,delta_ci95,p_value,test,samples,signature
+BLEU,plain,rag,37.7435,42.3805,36.5469 to 38.9156,41.0881 to 43.6573,4.6371,3.8888 to 5.3935,0.001,sacreBLEU paired bootstrap,1000,nrefs:1|bs:1000|seed:12345|case:mixed|eff:no|tok:13a|smooth:exp|version:2.6.0
+chrF2++,plain,rag,66.2009,68.7233,65.3985 to 66.9696,67.9163 to 69.4975,2.5224,2.0911 to 2.9943,0.001,sacreBLEU paired bootstrap,1000,nrefs:1|bs:1000|seed:12345|case:mixed|eff:yes|nc:6|nw:2|space:no|version:2.6.0
+BLEU,plain,random,37.7435,40.7949,36.5469 to 38.9156,39.5361 to 42.0571,3.0514,2.423 to 3.6934,0.001,sacreBLEU paired bootstrap,1000,nrefs:1|bs:1000|seed:12345|case:mixed|eff:no|tok:13a|smooth:exp|version:2.6.0
+chrF2++,plain,random,66.2009,67.5222,65.3985 to 66.9696,66.7164 to 68.3035,1.3213,0.9248 to 1.7432,0.001,sacreBLEU paired bootstrap,1000,nrefs:1|bs:1000|seed:12345|case:mixed|eff:yes|nc:6|nw:2|space:no|version:2.6.0
+BLEU,rag,random,42.3805,40.7949,41.0881 to 43.6573,39.5361 to 42.0571,-1.5856,-2.2661 to -0.8293,0.001,sacreBLEU paired bootstrap,1000,nrefs:1|bs:1000|seed:12345|case:mixed|eff:no|tok:13a|smooth:exp|version:2.6.0
+chrF2++,rag,random,68.7233,67.5222,67.9163 to 69.4975,66.7164 to 68.3035,-1.2011,-1.617 to -0.7735,0.001,sacreBLEU paired bootstrap,1000,nrefs:1|bs:1000|seed:12345|case:mixed|eff:yes|nc:6|nw:2|space:no|version:2.6.0

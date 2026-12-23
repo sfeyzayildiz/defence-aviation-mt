@@ -109,6 +109,10 @@ tables are stored in [`docs/results/rag_groups.csv`](results/rag_groups.csv),
   from the retrieved examples, though `rag` introduced a clause inversion on one sentence.
   Higher automatic reference overlap (+2.52 chrF++) therefore does not guarantee higher
   perceived translation adequacy.
+- **Near-duplicates:** outside the own article, no training pair repeats a test sentence (character
+  n-gram TF-IDF cosine >= 0.9 on either side, the rule used for LoRA). In the contrast set, two
+  sentences from different articles nearly repeat each other and were shown as each other's
+  example. Without these two, confusions go from 30 to 22 (p = 0.134), so the conclusion is the same.
 - **Scope:** results apply only to `translategemma:4b`, this prompt and `k = 3`. COMET was
   not computed for the LLM runs.
 
@@ -128,7 +132,7 @@ python -m defence_mt.rag examples --gold "$GOLD"
 for mode in plain rag random; do
   python -m defence_mt.rag translate --gold "$GOLD" --mode "$mode"
 done
-python -m defence_mt.rag score --gold "$GOLD" --report docs/results
+python -m defence_mt.rag score --gold "$GOLD" --report docs/results  # --nllb adds M2norm, M4norm
 ```
 
 Each successful translation is appended to a local JSONL file under `data/rag/`.

@@ -35,19 +35,32 @@ Frozen test set: 878 sentence pairs from 129 articles published in 2026.
 | M3 M2M-100 418M | 30.62 | 60.02 | 0.864 | 79.9% | 3.3% |
 | M2 NLLB-200 600M | 37.66 | 64.19 | 0.882 | 85.0% | 4.1% |
 | M2norm = M2 + punctuation fix | 37.64 | 64.30 | 0.883 | 84.9% | **2.1%** |
-| M4 = M2 + LoRA | 39.95 | 66.10 | 0.884 | **88.2%** | 5.1% |
+| M4 = M2 + LoRA | 39.95 | 66.10 | 0.885 | **88.2%** | 5.1% |
 | M4norm = LoRA trained and run on fixed punctuation | **40.06** | **66.36** | **0.886** | 87.9% | 2.5% |
 
 "Confirmed" means the missing item also appears in the reference translation. All scores, intervals
-and tests are in [`docs/results/`](docs/results).
+and tests are in [`docs/results/`](docs/results). The sacreBLEU p-values there are one-sided, the
+intervals two-sided.
 
 - The punctuation fix lowers confirmed critical errors for both NLLB and the LoRA model (exact
-  McNemar test, Holm-corrected p < 0.001).
+  McNemar test, Holm-corrected p < 0.001). I found the problem on this same test set, so this result
+  is exploratory and needs a new test set to confirm it.
 - The two cases are not the same. M2norm is M2 with a different input. M4norm was trained again on
   normalised text, so its gain over M4 mixes the input fix with the new training run.
 - LoRA alone raises them from 4.1% to 5.1%. This is not significant after correction (p = 0.157),
   but the rise in all flagged errors, 5.2% to 7.1%, is (p = 0.006).
 - M4norm against plain NLLB (2.5% against 4.1%) is not significant after correction (p = 0.060).
+
+The sentences of one abstract are not independent, so I also resampled whole articles (129) instead of
+sentences ([all differences](docs/results/article_level.csv)):
+
+| Change | BLEU | Confirmed critical errors (points) |
+|---|---:|---:|
+| LoRA (M2 → M4) | +2.3 [1.6, 3.0] | +1.0 [0.0, 2.2] |
+| Punctuation fix (M2 → M2norm) | 0.0 [−0.2, 0.1] | −2.1 [−3.2, −1.1] |
+| Punctuation fix and retraining (M4 → M4norm) | +0.1 [−0.2, 0.4] | −2.6 [−3.8, −1.6] |
+
+*Difference and 95% interval. The conclusions stay the same.*
 
 **Why it happens:** the NLLB-200 tokenizer has no token for curly quotes and long dashes. They
 become `<unk>` and disappear, so `201–202 rpm` turns into `201202 rpm`. About 10% of the training
@@ -60,13 +73,14 @@ acts). [`benchmarks/safety_security_v1.csv`](benchmarks/safety_security_v1.csv) 
 sentences where the human translation is clear. An output counts as confused when it has only the
 other word.
 
-The table uses the 55 sentences that LoRA did not see in training:
+The table uses the 55 sentences outside the LoRA training data. 25 of them are validation sentences,
+which were used to pick the LoRA checkpoint ([scores](docs/results/rag_unseen.csv)):
 
 | Model | `emniyet` → security (of 38) | `güvenlik` → safety (of 17) | chrF++ |
 |---|---:|---:|---:|
-| M2norm (NLLB) | 8 | 4 | 66.8 |
+| M2norm (NLLB) | 8 | 4 | 66.7 |
 | M4norm (LoRA) | 13 | 0 | **70.6** |
-| TranslateGemma 4B (LLM, run locally) | 4 | 6 | 63.6 |
+| TranslateGemma 4B (LLM, no examples) | 4 | 6 | 63.9 |
 
 - LoRA did not make fewer mistakes, it moved them to one side: 9 sentences changed from "safety" to
   "security" and none the other way. Five of these became wrong and four became right.
@@ -208,8 +222,8 @@ input fix each do to such errors. The safety/security set and the gate were made
   measured.
 - **Safety/security scores are word counts**, not a judgement of each translation.
 - **One seed:** each LoRA model was trained once.
-- **Sentences are not independent:** the tests count 878 sentences, but these come from 129
-  articles. Borderline p-values should be read with care.
+- **Sentences are not independent:** the p-values treat them as if they were. The article-level
+  intervals above are the safer ones to read.
 - **Cut outputs:** 6 to 8 of the 878 translations of each NLLB model stop in the middle of a
   sentence at the token limit.
 - **LLM evaluation scope:** TranslateGemma 4B was tested with one prompt and fixed `k = 3`,
@@ -224,7 +238,9 @@ input fix each do to such errors. The safety/security set and the gate were made
 The code is under the [MIT licence](LICENSE). This does not cover the journal abstracts or the models.
 
 NLLB-200 is CC BY-NC 4.0, so the fine-tuned model is for non-commercial research only. The weights
-are not published here.
+are not published here. OPUS-MT, COMET and LaBSE are under Apache 2.0, M2M-100 and multilingual-e5
+under MIT. TranslateGemma is under the [Gemma Terms of Use](https://ai.google.dev/gemma/terms), which
+include a prohibited use policy. No model is redistributed here.
 
 Term project for BİL482 at İstanbul Medeniyet University, by Feyza Yıldız. AI coding tools were
 used during development.

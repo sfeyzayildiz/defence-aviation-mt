@@ -116,7 +116,10 @@ def build(pairs):
 # ---------------------------------------------------------------- translation
 
 
-def translate_seq2seq(texts, spec, batch_size=8):
+def translate_seq2seq(texts, spec, batch_size=8, device='cpu', beams=4, candidates=1):
+    """Beam search with the weights of spec, plus its LoRA `adapter` folder if it has one.
+
+    With candidates > 1 every text gets a list: the best beams, most likely first."""
     import torch
     from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
@@ -125,7 +128,14 @@ def translate_seq2seq(texts, spec, batch_size=8):
     tokenizer = AutoTokenizer.from_pretrained(spec['id'], revision=spec['revision'], **languages)
     model = AutoModelForSeq2SeqLM.from_pretrained(
         spec['id'], revision=spec['revision'], dtype=torch.float32
-    ).eval()
+    )
+    if spec.get('adapter'):
+        from peft import PeftModel
+
+        model = PeftModel.from_pretrained(model, str(spec['adapter'])).merge_and_unload()
+    if device == 'cuda':
+        model = model.half()
+    model = model.to(device).eval()
     options = {}
     if spec['id'].startswith('facebook/nllb'):
         options['forced_bos_token_id'] = tokenizer.convert_tokens_to_ids(target_language)
@@ -142,13 +152,19 @@ def translate_seq2seq(texts, spec, batch_size=8):
             padding=True,
             truncation=True,
             max_length=max_source,
-        )
+        ).to(device)
         with torch.inference_mode():
-            ids = model.generate(**batch, num_beams=4, max_new_tokens=max_target, **options)
-        for i, text in zip(
-            index, tokenizer.batch_decode(ids, skip_special_tokens=True), strict=True
-        ):
-            outputs[i] = text.strip()
+            ids = model.generate(
+                **batch,
+                num_beams=beams,
+                num_return_sequences=candidates,
+                max_new_tokens=max_target,
+                **options,
+            )
+        decoded = [t.strip() for t in tokenizer.batch_decode(ids, skip_special_tokens=True)]
+        for row, i in enumerate(index):
+            found = decoded[row * candidates : (row + 1) * candidates]
+            outputs[i] = found if candidates > 1 else found[0]
     return outputs
 
 

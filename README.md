@@ -7,10 +7,14 @@ A translation can read well and still drop a number or turn "safety" into "secur
 measured these errors next to the usual quality scores. The result is a small pipeline that checks each
 translation and tries again when something is missing.
 
+**[Try the demo on Hugging Face](https://huggingface.co/spaces/sfeyzayildiz/defence-aviation-mt)** (no account
+needed; it may take a few minutes to wake up).
+
 <img src="docs/demo.png" width="800" alt="The demo with three Turkish sentences, their translations and what the check found">
 
 *The demo on three invented sentences: the first passes, the second is corrected on the second attempt, and
-the third keeps a flag because no candidate had the acronym right.*
+the third keeps a flag because no candidate had the acronym right. The check does not notice that `YZ` should
+be "AI": it accepts acronyms left in Turkish.*
 
 ## What I found
 
@@ -71,7 +75,7 @@ flowchart LR
 
 ## Try it
 
-Python 3.10 or newer. The demo downloads NLLB-200 (about 2.5 GB) and runs on a CPU.
+To run the demo on your own computer you need Python 3.10 or newer. It downloads NLLB-200 (about 2.5 GB) and runs on a CPU.
 
 ```bash
 git clone https://github.com/sfeyzayildiz/defence-aviation-mt.git

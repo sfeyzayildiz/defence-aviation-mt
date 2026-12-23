@@ -17,8 +17,8 @@ from defence_mt.retry import choose
 HEADERS = ['Turkish', 'English', 'Gate', 'First attempt']
 EXAMPLES = [
     'Uçuş emniyeti 2019–2023 döneminde %15 arttı.',
-    'İHA’nın azami hızı 201–202 km/sa olarak ölçüldü.',
-    'Havalimanı güvenliği için yeni bir tarama sistemi önerildi.',
+    'Bu çalışma havacılık operasyonlarında emniyet kültürünü incelemektedir.',
+    'YZ tabanlı karar destek sistemi, ÇKKV yöntemiyle değerlendirildi.',
 ]
 
 
@@ -48,7 +48,7 @@ class Translator:
             padding=True,
             truncation=True,
             max_length=self.max_source,
-        )
+        ).to(self.model.device)
         with self.torch.inference_mode():
             ids = self.model.generate(
                 **batch,
@@ -79,7 +79,8 @@ def translate_checked(text, beams, settings, candidates=12):
     return rows
 
 
-def build(translator, settings):
+def build(run):
+    """The page. run maps a Turkish text to the rows of translate_checked."""
     import gradio as gr
 
     with gr.Blocks(title='Turkish–English MT with checks') as page:
@@ -99,9 +100,7 @@ def build(translator, settings):
             wrap=True,
             label='Checked translation',
         )
-        button.click(
-            lambda value: translate_checked(value, translator.beams, settings), text, table
-        )
+        button.click(run, text, table)
     return page
 
 
@@ -109,7 +108,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--port', type=int, default=7860)
     args = parser.parse_args(argv)
-    build(Translator(), load_settings()).launch(server_name='127.0.0.1', server_port=args.port)
+    translator, settings = Translator(), load_settings()
+    page = build(lambda text: translate_checked(text, translator.beams, settings))
+    page.launch(server_name='127.0.0.1', server_port=args.port)
 
 
 if __name__ == '__main__':

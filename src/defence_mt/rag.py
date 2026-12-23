@@ -34,6 +34,8 @@ from defence_mt.safety_set import OLLAMA, SET_PATH, TRANSLATEGEMMA_PROMPT, outco
 
 MODES = ('plain', 'random', 'rag')
 SEED = 42
+# LLM against the best LoRA model on the frozen test set. Exploratory: added after the RAG results.
+SYSTEM_COMPARISONS = [('M4norm', 'plain'), ('M4norm', 'rag'), ('M2norm', 'plain')]
 
 
 def load_pairs(gold):
@@ -271,6 +273,47 @@ def unseen_scores(contrast, pairs, outputs):
     return pd.DataFrame(rows)
 
 
+def compare_systems(test, terms, outputs, comparisons):
+    """Scores of all systems on the frozen test set, and paired tests for some of them.
+
+    BLEU and chrF++ use the sacreBLEU paired bootstrap, critical errors the exact McNemar test.
+    The intervals resample whole articles, as in docs/results/article_level.csv."""
+    from defence_mt import evaluate
+    from defence_mt.report import article_level
+
+    settings = evaluate.load_config()['evaluate']
+    texts = {name: hyp[test.pair_id].tolist() for name, hyp in outputs.items()}
+    flags = evaluate.critical_check(test, texts, settings['critical'])
+    variants = terms.groupby('tr_key').en.unique().to_dict()
+    scores = []
+    for name, hyps in texts.items():
+        occurrences = evaluate.term_occurrences(terms, outputs[name], variants)
+        scores.append(
+            {
+                'system': name,
+                'pairs': len(test),
+                **{m: s['score'] for m, s in evaluate.corpus_scores(hyps, test.en).items()},
+                'term_accuracy': evaluate.term_accuracy(occurrences)['all_verified']['accuracy'],
+                'critical_errors': int(flags[name].critical_error.sum()),
+                'critical_errors_confirmed': int(flags[name].critical_error_confirmed.sum()),
+            }
+        )
+    segments = {
+        k: flags[k].assign(article_id=test.article_id.to_numpy(), en=test.en.to_numpy(), hyp=hyps)
+        for k, hyps in texts.items()
+    }
+    tests = article_level(segments, comparisons)
+    p_values = []
+    for a, b in comparisons:
+        rows = evaluate.paired_bootstrap(
+            {a: texts[a], b: texts[b]}, test.en, **settings['bootstrap']
+        )
+        rows += evaluate.mcnemar_rows({'a': segments[a], 'b': segments[b]})
+        found = {r['metric']: r['p_value'] for r in rows}
+        p_values += [found[m] for m in tests[(tests.baseline == a) & (tests.system == b)].metric]
+    return pd.DataFrame(scores), tests.assign(p_value=p_values)
+
+
 def load_nllb(results):
     """M2norm and M4norm outputs of the notebook on validation and test sentences."""
     outputs = {}
@@ -394,6 +437,10 @@ def main(argv=None):
         }
         systems = {**outputs, **(load_nllb(args.nllb) if args.nllb else {})}
         tables['unseen'] = unseen_scores(contrast, queries, systems)
+        if args.nllb:
+            tables['systems'], tables['system_tests'] = compare_systems(
+                test, terms, systems, SYSTEM_COMPARISONS
+            )
         for name, table in tables.items():
             print(table.to_string(index=False), '\n')
             if args.report:

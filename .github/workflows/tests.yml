@@ -30,7 +30,7 @@ jobs:
           cache-dependency-path: pyproject.toml
       # The runner has no GPU. The CPU build saves a download of several GB.
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - run: pip install -e '.[dev,models]'
+      - run: pip install -e '.[dev,models,rag]'
       - run: ruff check src tests
       - run: ruff format --check src tests
       # Tests that need the corpus or model weights are skipped here; -rs lists them.

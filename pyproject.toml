@@ -17,6 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+rag = ['faiss-cpu>=1.8']
 models = [
     'transformers>=4.44',
     'peft>=0.12',

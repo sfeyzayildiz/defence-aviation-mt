@@ -17,8 +17,8 @@ from defence_mt.retry import choose
 HEADERS = ['Turkish', 'English', 'Gate', 'First attempt']
 EXAMPLES = [
     'Uçuş emniyeti 2019–2023 döneminde %15 arttı.',
-    'İHA’nın azami hızı 201–202 km/sa olarak ölçüldü.',
-    'Havalimanı güvenliği için yeni bir tarama sistemi önerildi.',
+    'Bu çalışma havacılık operasyonlarında emniyet kültürünü incelemektedir.',
+    'YZ tabanlı karar destek sistemi, ÇKKV yöntemiyle değerlendirildi.',
 ]
 
 

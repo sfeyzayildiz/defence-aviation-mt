@@ -184,7 +184,11 @@ pip install -e '.[dev,models,rag]'
 pytest
 ```
 
-Tests that need the corpus or model weights are skipped. To collect the data yourself:
+Tests that need the corpus or model weights are skipped. On a Mac, PyTorch and FAISS can crash when
+both are loaded in one process; `OMP_NUM_THREADS=1` avoids this. The commands in `rag.py` keep them
+apart.
+
+To collect the data yourself:
 
 ```bash
 mkdir -p data/bronze data/silver data/gold

@@ -15,6 +15,7 @@ from defence_mt.clean import (
 
 LANGUAGES = ('turkish', 'english', 'german', 'french', 'spanish', 'arabic', 'russian')
 
+# Written for the tests, not taken from an article.
 TR_ABSTRACT = (
     'Bu çalışmada insansız hava araçlarının sınır güvenliğindeki rolü incelenmektedir. '
     'Türkiye’nin son on yılda geliştirdiği yerli sistemler, operasyonel etkinlik ve maliyet '

@@ -54,9 +54,11 @@ def split_pairs(pairs, contrast):
     if pairs.article_id.isna().any():
         raise ValueError('missing article ID')
     wanted = (pairs.split == 'test') | pairs.pair_id.isin(contrast.pair_id)
-    return pairs[pairs.split == 'train'].reset_index(drop=True), pairs[wanted].reset_index(
-        drop=True
-    )
+    train = pairs[pairs.split == 'train']
+    if 'test_overlap' in train:
+        # Same rule as for LoRA: no training pair that nearly repeats a test sentence (align.py).
+        train = train[~train.test_overlap.astype(bool)]
+    return train.reset_index(drop=True), pairs[wanted].reset_index(drop=True)
 
 
 # ---------------------------------------------------------------- examples
@@ -231,6 +233,57 @@ def benchmark_scores(test, terms, outputs):
     return pd.DataFrame(rows)
 
 
+def quality_tests(test, outputs):
+    """sacreBLEU paired bootstrap between every two modes on the frozen test set."""
+    from defence_mt import evaluate
+
+    systems = {mode: hyp[test.pair_id].tolist() for mode, hyp in outputs.items()}
+    bootstrap = evaluate.load_config()['evaluate']['bootstrap']
+    table = pd.DataFrame(evaluate.paired_bootstrap(systems, test.en, **bootstrap))
+    for column in ('ci95_a', 'ci95_b', 'delta_ci95'):
+        table[column] = [f'{low} to {high}' for low, high in table[column]]
+    return table
+
+
+def unseen_scores(contrast, pairs, outputs):
+    """The contrast sentences outside the training split, the only ones on which the fine-tuned
+    model can be compared with the others."""
+    from defence_mt import evaluate
+
+    unseen = contrast[contrast.split != 'train'].reset_index(drop=True)
+    references = pairs.set_index('pair_id').en.loc[unseen.pair_id].tolist()
+    rows = []
+    for system, hyp in outputs.items():
+        texts = hyp[unseen.pair_id].tolist()
+        results = [outcome(g, h) for g, h in zip(unseen.group, texts, strict=True)]
+        confused = unseen.group[[r == 'confused' for r in results]].value_counts()
+        rows.append(
+            {
+                'system': system,
+                'sentences': len(unseen),
+                'emniyet_confused': int(confused.get('emniyet', 0)),
+                'guvenlik_confused': int(confused.get('guvenlik', 0)),
+                'confused': int(confused.sum()),
+                'chrF2++': evaluate.corpus_scores(texts, references)['chrF2++']['score'],
+                'p_vs_plain': compare_confusion(unseen, outputs['plain'], hyp)['p_mcnemar'],
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def load_nllb(results):
+    """M2norm and M4norm outputs of the notebook on validation and test sentences."""
+    outputs = {}
+    for key in ('M2norm', 'M4norm'):
+        parts = [
+            pd.read_parquet(Path(results) / folder / f'{key}.parquet')
+            for folder in ('predictions', 'validation')
+        ]
+        table = pd.concat(parts).astype({'pair_id': str})
+        outputs[key] = table.set_index('pair_id').hyp
+    return outputs
+
+
 def load_examples(folder, mode, queries, train, k):
     if mode == 'plain':
         return {}
@@ -295,6 +348,7 @@ def main(argv=None):
     parser.add_argument('--model', default='translategemma:4b')
     parser.add_argument('--k', type=int, default=3)
     parser.add_argument('--limit', type=int, help='translate only the first N sentences')
+    parser.add_argument('--nllb', type=Path, help='notebook results, adds M2norm and M4norm')
     parser.add_argument('--report', type=Path, help='write aggregate score tables here')
     args = parser.parse_args(argv)
     if args.k < 1:
@@ -336,7 +390,10 @@ def main(argv=None):
             'groups': score(contrast, outputs),
             'comparisons': confusion_table(contrast, outputs),
             'scores': benchmark_scores(test, terms, outputs),
+            'quality_tests': quality_tests(test, outputs),
         }
+        systems = {**outputs, **(load_nllb(args.nllb) if args.nllb else {})}
+        tables['unseen'] = unseen_scores(contrast, queries, systems)
         for name, table in tables.items():
             print(table.to_string(index=False), '\n')
             if args.report:

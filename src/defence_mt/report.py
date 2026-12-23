@@ -61,8 +61,10 @@ CATEGORY_COLOURS = {
     'defence_security': '#f47230',
     'military_history': '#00b894',
 }
-# Holm family: fixed before the ablation results were read (HANDOFF §5).
+# Holm family: fixed before the ablation results were read.
 HOLM_PAIRS = [('M2', 'M4'), ('M2', 'M2norm'), ('M4', 'M4norm'), ('M2', 'M4norm')]
+# Differences given with article-level intervals. M2norm-M4norm is LoRA on normalised text.
+ARTICLE_PAIRS = [*HOLM_PAIRS, ('M2norm', 'M4norm')]
 CRITICAL_METRICS = {
     'critical_error_rate': 'tüm',
     'critical_error_rate_confirmed': 'doğrulanmış',
@@ -1240,6 +1242,55 @@ def _build_figures(results_dir, db, gold_reports, tsne, generic_terms, out):
     return paths
 
 
+def load_segments(results_dir, systems=ABLATION):
+    folder = Path(results_dir) / 'eval'
+    return {k: pd.read_csv(folder / k / 'segments.csv', keep_default_na=False) for k in systems}
+
+
+def article_level(segments, pairs=ARTICLE_PAIRS, samples=5000, seed=42):
+    """Differences between systems with 95% intervals from resampling whole articles.
+
+    The sentences of one abstract share their topic, author and translator, so they are not
+    independent; the sentence-level tests in significance.csv treat them as if they were.
+    segments: one table per system with the same rows (article_id, en, hyp and the error flags).
+    """
+    from sacrebleu.metrics import BLEU, CHRF
+
+    first = next(iter(segments.values()))
+    codes, articles = pd.factorize(first.article_id)
+    drawn = np.random.default_rng(seed).integers(len(articles), size=(samples, len(articles)))
+
+    def per_article(values):
+        totals = np.zeros((len(articles), values.shape[1]))
+        np.add.at(totals, codes, values)
+        return totals
+
+    scores = {}
+    for system, table in segments.items():
+        if table.pair_id.tolist() != first.pair_id.tolist():
+            raise ValueError(f'{system}: other sentences than the first system')
+        for name, metric in (('BLEU', BLEU()), ('chrF2++', CHRF(word_order=2))):
+            stats = metric._extract_corpus_statistics(table.hyp.tolist(), [table.en.tolist()])
+            totals = per_article(np.array(stats, dtype=float))
+            draws = [totals.sum(axis=0), *totals[drawn].sum(axis=1)]
+            scores[system, name] = np.array(
+                [metric._compute_score_from_stats(d.tolist()).score for d in draws]
+            )
+        for name in CRITICAL_METRICS:
+            flags = table[name.replace('_rate', '')].to_numpy(dtype=float)
+            totals = per_article(np.column_stack([flags, np.ones(len(flags))]))
+            sums = np.vstack([totals.sum(axis=0), totals[drawn].sum(axis=1)])
+            scores[system, name] = 100 * sums[:, 0] / sums[:, 1]
+    rows = []
+    for a, b in pairs:
+        for name in ('BLEU', 'chrF2++', *CRITICAL_METRICS):
+            change = scores[b, name] - scores[a, name]
+            low, high = np.percentile(change[1:], [2.5, 97.5])
+            rows.append((a, b, name, *(round(float(v), 2) for v in (change[0], low, high))))
+    columns = ['baseline', 'system', 'metric', 'change', 'ci95_low', 'ci95_high']
+    return pd.DataFrame(rows, columns=columns).assign(articles=len(articles))
+
+
 def build_readme(results_dir, docs):
     """The English figure and the score tables behind the README. Numbers only, no corpus text."""
     comparison = Path(results_dir) / 'eval' / 'comparison'
@@ -1253,6 +1304,7 @@ def build_readme(results_dir, docs):
         'scores_by_category.csv': pd.read_csv(comparison / 'by_category.csv'),
         'significance.csv': significance,
         'critical_errors_holm.csv': holm_table.assign(critical_errors=errors),
+        'article_level.csv': article_level(load_segments(results_dir)),
     }
     (docs / 'results').mkdir(parents=True, exist_ok=True)
     paths = []

@@ -12,6 +12,7 @@ from defence_mt.rag import (
     read_lines,
     split_pairs,
     translate,
+    unseen_scores,
 )
 
 TRAIN = pd.DataFrame(
@@ -33,6 +34,27 @@ def test_examples_come_from_training_pairs_only():
     train, queries = split_pairs(pd.concat([TRAIN, QUERIES]), contrast)
     assert set(train.split) == {'train'}
     assert queries.pair_id.tolist() == ['t1', 'q0', 'q1']
+
+
+def test_training_pairs_that_repeat_a_test_sentence_are_dropped():
+    pairs = pd.concat([TRAIN, QUERIES]).assign(test_overlap=lambda d: d.pair_id == 't1')
+    train, _ = split_pairs(pairs, QUERIES)
+    assert train.pair_id.tolist() == ['t0', 't2']
+
+
+def test_unseen_scores_leave_out_training_sentences():
+    contrast = pd.DataFrame(
+        {
+            'pair_id': ['1', '2', '3'],
+            'article_id': ['a', 'b', 'c'],
+            'split': ['train', 'test', 'validation'],
+            'group': ['emniyet', 'emniyet', 'guvenlik'],
+        }
+    )
+    pairs = pd.DataFrame({'pair_id': ['1', '2', '3'], 'en': ['safety', 'safety', 'security']})
+    plain = pd.Series({'1': 'security', '2': 'security', '3': 'security'})
+    row = unseen_scores(contrast, pairs, {'plain': plain}).iloc[0]
+    assert (row.sentences, row.emniyet_confused, row.guvenlik_confused) == (2, 1, 0)
 
 
 def test_random_examples_skip_the_own_article():

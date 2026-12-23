@@ -121,8 +121,8 @@ def code_version():
 
 
 # The code this process imported. A notebook that unpacks a newer archive over the old one
-# changes CODE_VERSION on disk while the old modules stay loaded (the 21:16 run recorded
-# 08cee67 but ran older code), so manifests record this, not what is on disk now.
+# changes CODE_VERSION on disk while the old modules stay loaded, so manifests record
+# this, not what is on disk now.
 LOADED_CODE = code_version()
 
 

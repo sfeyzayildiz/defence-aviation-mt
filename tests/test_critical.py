@@ -188,3 +188,16 @@ def test_check_against_marks_items_present_per_target():
     assert texts == ['15', '2025', '3', 'İHA']
     assert present['reference'] == {0, 1, 2, 3}
     assert present['M1'] == {0}
+
+
+@pytest.mark.parametrize(
+    ('source', 'translation'),
+    [
+        ('5 BİN ASKER', '5,000 soldiers'),
+        ('2 MİLYON DOLAR', '2 MILLION dollars'),
+        ('3 MİLYAR TL', '3 billion TL'),
+        ('1 TRİLYON', '1 trillion'),
+    ],
+)
+def test_scale_words_in_turkish_capitals(source, translation):
+    assert check(source, translation, ACRONYMS)['number'] == []

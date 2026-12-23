@@ -285,7 +285,7 @@ def find_numbers(text):
         )
         scale = SCALE.match(text, mention.end)
         if scale:
-            word = next(g for g in scale.groups() if g).lower()
+            word = _lower(next(g for g in scale.groups() if g))
             mention.scaled = _scaled(mention.values, SCALES[word])
             mention.end = scale.end()
         for name, pattern in _source_unit_patterns():
@@ -359,6 +359,12 @@ class TargetProfile:
     percents: frozenset
 
 
+def _lower(word):
+    """Lower case for the Turkish and English words matched here: "MİLYON" and "MILLION" both work.
+    str.lower() alone turns "İ" into two characters."""
+    return word.replace('İ', 'i').lower()
+
+
 def target_profile(text):
     values, percents = set(), set()
     for mention in find_numbers(text):
@@ -366,7 +372,7 @@ def target_profile(text):
         if mention.percent:
             percents |= mention.values
     for word in NUMBER_WORD.findall(text):
-        values.add(canonical_decimal(str(EN_NUMBER_WORDS[word.lower()])))
+        values.add(canonical_decimal(str(EN_NUMBER_WORDS[_lower(word)])))
     return TargetProfile(text, frozenset(values), frozenset(percents))
 
 

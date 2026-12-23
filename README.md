@@ -1,0 +1,166 @@
+# Turkish–English MT for defence and aviation abstracts
+
+[![tests](https://github.com/sfeyzayildiz/defence-aviation-mt/actions/workflows/tests.yml/badge.svg)](https://github.com/sfeyzayildiz/defence-aviation-mt/actions/workflows/tests.yml)
+
+Does fine-tuning make a translation model safer to use on technical text, or only more fluent?
+
+I built a Turkish–English parallel corpus from DergiPark journal abstracts and compared three open
+models, a LoRA fine-tune of NLLB-200 and a simple punctuation fix. Besides the usual quality scores,
+I counted critical errors: missing or changed numbers, percentages, units and acronyms. I also
+tested whether the models keep "safety" and "security" apart.
+
+**Main findings**
+
+1. LoRA raised BLEU by 2.3 points but did not reduce critical errors.
+2. Normalising punctuation before translation halved the confirmed critical errors, with no
+   training. The gain is narrow: it comes almost entirely from the 37 test sentences (of 878) with
+   a long dash. Elsewhere the rate barely changes (2.1% to 2.0%).
+3. The model with the best BLEU still writes "security" for `emniyet` (safety) in about a third of
+   the sentences I tested. BLEU, chrF++ and COMET do not show this.
+
+![BLEU against confirmed critical error rate for four NLLB variants](docs/ablation.png)
+
+*Figure labels are in Turkish. x: confirmed critical error rate (lower is better), y: BLEU (higher
+is better). Hollow markers use normalised punctuation.*
+
+## Results
+
+Frozen test set: 878 sentence pairs from 129 articles published in 2026.
+
+| Model | BLEU | chrF++ | COMET | Term accuracy | Confirmed critical errors |
+|---|---:|---:|---:|---:|---:|
+| M1 OPUS-MT tr-en | 28.28 | 57.01 | 0.854 | 72.9% | 6.3% |
+| M3 M2M-100 418M | 30.62 | 60.02 | 0.864 | 79.9% | 3.3% |
+| M2 NLLB-200 600M | 37.66 | 64.19 | 0.882 | 85.0% | 4.1% |
+| M2norm = M2 + punctuation fix | 37.64 | 64.30 | 0.883 | 84.9% | **2.1%** |
+| M4 = M2 + LoRA | 39.95 | 66.10 | 0.884 | **88.2%** | 5.1% |
+| M4norm = LoRA + punctuation fix | **40.06** | **66.36** | **0.886** | 87.9% | 2.5% |
+
+"Confirmed" means the missing item also appears in the reference translation.
+
+- The punctuation fix lowers confirmed critical errors for both NLLB and the LoRA model (exact
+  McNemar test, Holm-corrected p < 0.001).
+- LoRA alone raises them from 4.1% to 5.1%. This is not significant after correction (p = 0.157),
+  but the rise in all flagged errors, 5.2% to 7.1%, is (p = 0.006).
+- M4norm against plain NLLB (2.5% against 4.1%) is not significant after correction (p = 0.060).
+
+**Why it happens:** the NLLB-200 tokenizer has no token for curly quotes and long dashes. They
+become `<unk>` and disappear, so `201–202 rpm` turns into `201202 rpm`. About 10% of the training
+targets contained such characters, so LoRA also learned to drop them.
+
+## Safety or security?
+
+In Turkish aviation terms `emniyet` is safety (accidents) and `güvenlik` is security (deliberate
+acts). [`benchmarks/safety_security_v1.csv`](benchmarks/safety_security_v1.csv) lists 174 corpus
+sentences where the human translation is clear. An output counts as confused when it has only the
+other word.
+
+The table uses the 55 sentences that LoRA did not see in training:
+
+| Model | `emniyet` → security (of 38) | `güvenlik` → safety (of 17) | chrF++ |
+|---|---:|---:|---:|
+| M2norm (NLLB) | 8 | 4 | 66.8 |
+| M4norm (LoRA) | 13 | 0 | **70.6** |
+| TranslateGemma 4B (LLM, run locally) | 4 | 6 | 63.6 |
+
+- LoRA did not make fewer mistakes, it moved them to one side: 9 sentences changed from "safety" to
+  "security" and none the other way. Five of these became wrong and four became right.
+- The set is small, and four of the five new errors are test sentences where I first noticed the
+  problem. This is a lead to follow, not proof that LoRA causes it.
+- The three systems make 12, 13 and 10 mistakes in total. That is too close to rank them.
+
+## Translation gate
+
+The gate checks a translation without a reference and says why a person should look at it.
+
+```console
+$ python -m defence_mt.gate --source "Uçuş emniyeti %15 arttı." --translation "Flight security increased."
+percent: percent "15" is not in the translation
+term: "emniyeti" means safety, the translation says security
+```
+
+It also takes a CSV file (`--input`) and exits with 1 when something is flagged. On 8,633 human
+translations it flags 4.5%, which shows how often it would ask for a check on normal text. I wrote
+the safety rule after seeing the errors above, so they are not an independent test of it. No flag
+does not mean that the translation is correct.
+
+## Data
+
+| Step | Count |
+|---|---:|
+| Harvested records | 6,420 |
+| Records in the 27 selected journals | 2,853 |
+| Valid articles with both abstracts | 1,615 |
+| Aligned sentence pairs | 9,511 |
+| Train / validation / test pairs | 7,611 / 1,022 / 878 |
+
+Sentences are aligned inside each article with LaBSE and mutual nearest neighbours. Splits are made
+by article, and the test set holds only 2026 articles to limit leakage.
+
+The [data report](docs/data_report.md) shows the loss per journal, the alignment check, the licences
+and where the reference translations are not consistent.
+
+**The corpus is not included.** Of the 27 journals, 11 show a CC BY-NC type licence and 16 show no
+licence on their journal page. A script read these; I have not checked them by hand. The repository
+has the harvesting code, sentence ids and the test set checksums, not the abstracts.
+
+## Pipeline
+
+DergiPark OAI-PMH → DuckDB / Parquet (bronze, silver, gold) → LaBSE alignment → glossary → LoRA →
+evaluation
+
+| Path | Content |
+|---|---|
+| `src/defence_mt/harvest.py` | OAI-PMH harvester and licence extraction |
+| `src/defence_mt/clean.py`, `sql/` | cleaning and DuckDB tables |
+| `src/defence_mt/align.py`, `thresholds.py` | sentence alignment and threshold choice |
+| `src/defence_mt/glossary.py`, `terms.py` | term glossary and term accuracy lists |
+| `src/defence_mt/lora.py`, `punctuation.py` | fine-tuning and the punctuation fix |
+| `src/defence_mt/evaluate.py`, `critical.py` | metrics, significance tests, critical errors |
+| `src/defence_mt/safety_set.py`, `gate.py` | safety/security set and the translation gate |
+| `src/defence_mt/data_report.py` | writes the data report |
+| `notebooks/bil482_project.ipynb` | the full experiment on Colab (in Turkish, needs the data) |
+
+## Run
+
+Python 3.10 or newer.
+
+```bash
+pip install -e '.[dev,models]'
+pytest
+```
+
+Tests that need the corpus or model weights are skipped. To collect the data yourself:
+
+```bash
+mkdir -p data/bronze data/silver data/gold
+python -m defence_mt.harvest licences
+python -m defence_mt.harvest records
+# set paths.harvest_files in configs/default.yaml to data/bronze/harvest_new.jsonl
+python -m defence_mt.clean
+python -m defence_mt.align candidates
+```
+
+DergiPark changes over time, so a new harvest will not match the frozen test set exactly.
+
+## Limitations
+
+- **Alignment noise:** on 60 hand-labelled pairs, precision was 0.84 (95% CI 0.73–0.93). Some
+  training pairs and test references are therefore wrong.
+- **Critical error detector:** rule-based, covers only numbers, percentages, units and acronyms.
+  I checked the 20 outputs flagged only for LoRA by hand; 16 were real errors. Recall was not
+  measured.
+- **Safety/security scores are word counts**, not a judgement of each translation.
+- **One seed:** each LoRA model was trained once.
+- **LLM baseline is partial:** TranslateGemma was run on the safety/security set only, not on the
+  878 test sentences.
+- **Found on test outputs:** I noticed the punctuation problem there, so the normalised models are
+  reported as an ablation. The character map was chosen from the training data only.
+
+## Licences and credits
+
+NLLB-200 is CC BY-NC 4.0, so the fine-tuned model is for non-commercial research only. The weights
+are not published here.
+
+Term project for BİL482 at İstanbul Medeniyet University, by Feyza Yıldız. AI coding tools were
+used during development.

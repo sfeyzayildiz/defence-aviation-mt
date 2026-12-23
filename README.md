@@ -58,20 +58,7 @@ small to rank those systems.
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A[DergiPark<br>OAI-PMH] --> B[Clean<br>DuckDB, Parquet]
-    B --> C[Align sentences<br>LaBSE]
-    C --> D[Train and compare<br>LoRA, RAG]
-    D --> E[Evaluate<br>quality, critical errors]
-```
-
-```mermaid
-flowchart LR
-    S[Turkish sentence] --> F[Input fix] --> T[Translate] --> G{Check}
-    G -- no flag --> O[Translation]
-    G -- flagged --> R[Best of 12 candidates] --> O
-```
+<img src="docs/pipeline.svg" width="960" alt="Top: harvest, clean, align sentences, train and compare, evaluate. Bottom: a Turkish sentence gets the input fix, is translated and checked; a flagged translation is replaced by the best of 12 candidates.">
 
 ## Try it
 

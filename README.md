@@ -159,6 +159,8 @@ DergiPark changes over time, so a new harvest will not match the frozen test set
 
 ## Licences and credits
 
+The code is under the [MIT licence](LICENSE). This does not cover the journal abstracts or the models.
+
 NLLB-200 is CC BY-NC 4.0, so the fine-tuned model is for non-commercial research only. The weights
 are not published here.
 

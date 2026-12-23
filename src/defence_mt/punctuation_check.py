@@ -5,8 +5,8 @@ The fix was found on test outputs, so the test set cannot confirm it. Two other 
   validation  1,022 pairs; the notebook saved the outputs of all four NLLB variants. The LoRA
               checkpoints were picked on these pairs, so only M2 against M2norm is a clean
               comparison here.
-  training    M2 is the published model and never saw this corpus, so the training pairs are new
-              to it too. LoRA models must not be scored on them.
+  training    M2 is the published model and was not fine-tuned on these pairs. Whether they were in
+              its original training data is not known. LoRA models must not be scored on them.
 
 On the training pairs only `affected` sentences are translated: the source changes under the
 punctuation map, and it has a number, percentage, unit or acronym that the reference keeps. For

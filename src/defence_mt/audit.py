@@ -1,4 +1,4 @@
-"""Hand check of the critical error detector: how many flags are right, and what does it miss?
+"""Check of the critical error detector: how many flags are right, and what does it miss?
 
 `sample` writes a file to label. It mixes flagged and unflagged translations of several systems in
 random order, one system per sentence, and shows neither the system nor the flag. Only sentences

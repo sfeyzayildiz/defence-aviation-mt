@@ -90,37 +90,28 @@ which were used to pick the LoRA checkpoint ([scores](docs/results/rag_unseen.cs
 
 ## Retrieval-augmented LLM
 
-Can showing similar training translations help TranslateGemma 4B separate `emniyet` and `güvenlik`
-without harming test-set quality? Using an exact FAISS inner-product index over Turkish LaBSE
-vectors of the 7,611 training pairs (always excluding the query's own article), I compared zero-shot
-(`plain`), three random examples (`random`) and three nearest neighbours (`rag`) on all 1,022
-sentences of the frozen test set and contrast set. Full protocol, intervals and error analysis are
-in [`docs/retrieval.md`](docs/retrieval.md) and [`docs/results/`](docs/results).
+Does showing similar translations help a local LLM, TranslateGemma 4B, keep `emniyet` and `güvenlik`
+apart? I translated every sentence with three prompts: no examples (`plain`), three random training
+pairs (`random`) and the three most similar training pairs (`rag`, LaBSE vectors with FAISS). Pairs
+from the sentence's own article are never shown.
 
-| TranslateGemma 4B mode | Test BLEU (878) | Test chrF++ (878) | Term acc. | Confirmed critical errors | `emniyet` confused (of 124) | `güvenlik` confused (of 50) | Total confused (174) |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| `plain` | 37.74 | 66.20 | 90.5% | 2.1% (18) | 18 | 14 | 32 |
-| `random` (3 examples) | 40.79 | 67.52 | 91.2% | 2.2% (19) | 17 | 16 | 33 |
-| `rag` (3 nearest) | **42.38** | **68.72** | **91.5%** | **1.9%** (17) | **12** | **11** | **23** |
+| Prompt | BLEU | chrF++ | Confirmed critical errors | Safety/security confusions (of 174) |
+|---|---:|---:|---:|---:|
+| `plain` | 37.74 | 66.20 | 2.1% | 32 |
+| `random` | 40.79 | 67.52 | 2.2% | 33 |
+| `rag` | **42.38** | **68.72** | 1.9% | 23 |
 
-- **Primary test, fixed before the runs with examples (`rag` vs `plain`):** confusions fell from 32 to 23 (−5.2 pp,
-  article-level 95% CI [−11.4, +0.6] pp; 16 fixed across 13 articles, 7 broken across 6 articles;
-  exact McNemar **p = 0.093**), without dropping the terms (`both` 1→2, `neither` 3→3). Because
-  p ≥ 0.05, a safety/security improvement is **not** established at this sample size.
-- **Random control (exploratory):** `random` vs `plain` was flat (32→33, p = 1.000); direct `rag`
-  vs `random` fell from 33 to 23 (15 fixed, 5 broken; unadjusted p = 0.041, article CI [−11.6,
-  0.0] pp). On the 55-sentence LoRA-unseen subset, confusions were 10 (`plain`), 9 (`random`) and
-  5 (`rag`; p = 0.125 vs `plain`).
-- **Frozen test set (878 sentences):** `rag` raised chrF++ by +2.52 [+2.09, +2.99] over `plain`.
-  Half came from `random` examples (+1.32 [+0.92, +1.74], perhaps through style and length) and half from
-  retrieval (+1.20 [+0.77, +1.62] over `random`, exploratory). Confirmed critical errors stayed
-  flat (~2%).
-- **Why 7 contrast sentences broke:** all 5 broken `emniyet` queries retrieved zero *safety*
-  examples and 1–2 *security* examples (dense LaBSE treats `emniyet` and `güvenlik` as
-  near-synonyms). Scanning all 1,022 outputs found **0** numbers copied from retrieved examples;
-  however, in an exploratory AI-assisted blind check of 30 differing pairs (ChatGPT, rationales
-  read by the author; not an independent human study), `plain` was still preferred 12–7 (11 ties),
-  showing that higher BLEU/chrF++ does not guarantee better perceived adequacy.
+*The first three scores use the 878 test sentences, the last one the 174 safety/security sentences.*
+
+- **Safety and security:** confusions fell from 32 to 23, but this did not pass the test I had fixed
+  before the runs with examples (exact McNemar, p = 0.093). I do not claim an improvement.
+- **Quality:** chrF++ rose by 2.5 points [2.1, 3.0]. Random examples already give about half of that.
+- **Where retrieval fails:** `rag` fixed 16 confusions and caused 7 new ones. LaBSE places the two
+  words close together, so an `emniyet` sentence can get `güvenlik` examples.
+- **Higher scores are not proof of better translations:** in a small blind check of 30 pairs by
+  ChatGPT, whose reasons I read, `plain` was preferred 12 times, `rag` 7 times, and 11 were ties.
+
+The protocol, all intervals and the error analysis are in [`docs/retrieval.md`](docs/retrieval.md).
 
 ## Translation gate
 
@@ -246,5 +237,6 @@ are not published here. OPUS-MT, COMET and LaBSE are under Apache 2.0, M2M-100 a
 under MIT. TranslateGemma is under the [Gemma Terms of Use](https://ai.google.dev/gemma/terms), which
 include a prohibited use policy. No model is redistributed here.
 
-Term project for BİL482 at İstanbul Medeniyet University, by Feyza Yıldız. AI coding tools were
-used during development.
+By Feyza Yıldız. This started as my term project for BİL482 at İstanbul Medeniyet University. The
+safety/security set, the translation gate and the retrieval experiment were added after the course
+version. AI coding tools were used during development.

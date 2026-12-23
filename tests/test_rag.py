@@ -3,6 +3,7 @@ import pytest
 
 from defence_mt.rag import (
     compare_confusion,
+    compare_systems,
     confusion_table,
     example_table,
     load_examples,
@@ -171,3 +172,34 @@ def test_direct_random_comparison_and_article_interval():
     assert direct.fixed == 2 and direct.broken == 0
     assert direct.change_pp == direct.article_ci_low_pp == direct.article_ci_high_pp == -100
     assert table.iloc[0].p_mcnemar == 1.0
+
+
+def test_compare_systems_pairs_scores_and_tests():
+    test = pd.DataFrame(
+        {
+            'pair_id': ['1-0-0', '2-0-0', '3-0-0'],
+            'article_id': ['1', '2', '3'],
+            'tr': ['Hız 10 km arttı.', 'NATO karar aldı.', 'Uçak 5 kez indi.'],
+            'en': ['The speed rose by 10 km.', 'NATO decided.', 'The aircraft landed 5 times.'],
+        }
+    )
+    terms = pd.DataFrame(
+        {
+            'pair_id': ['3-0-0'],
+            'tr_key': ['uçak'],
+            'tr': ['uçak'],
+            'en': ['aircraft'],
+            'gold': [False],
+            'frequency_band': [None],
+            'generic': [False],
+        }
+    )
+    outputs = {
+        'M4norm': pd.Series(['The speed rose.', 'NATO decided.', 'It landed.'], test.pair_id),
+        'rag': pd.Series(test.en.tolist(), test.pair_id),
+    }
+    scores, tests = compare_systems(test, terms, outputs, [('M4norm', 'rag')])
+    assert scores.set_index('system').critical_errors_confirmed.to_dict() == {'M4norm': 2, 'rag': 0}
+    row = tests.set_index('metric').loc['critical_error_rate_confirmed']
+    assert row.p_value == 0.5
+    assert row.change < 0

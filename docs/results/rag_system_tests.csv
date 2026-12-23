@@ -1,0 +1,13 @@
+baseline,system,metric,change,ci95_low,ci95_high,articles,p_value
+M4norm,plain,BLEU,-2.32,-3.56,-1.01,129,0.001
+M4norm,plain,chrF2++,-0.16,-0.98,0.69,129,0.2148
+M4norm,plain,critical_error_rate,0.46,-1.49,2.5,129,0.6655
+M4norm,plain,critical_error_rate_confirmed,-0.46,-2.2,1.39,129,0.6076
+M4norm,rag,BLEU,2.32,1.05,3.58,129,0.001
+M4norm,rag,chrF2++,2.36,1.59,3.17,129,0.001
+M4norm,rag,critical_error_rate,-0.23,-1.98,1.49,129,0.8776
+M4norm,rag,critical_error_rate_confirmed,-0.57,-2.08,0.91,129,0.4731
+M2norm,plain,BLEU,0.11,-1.12,1.41,129,0.3327
+M2norm,plain,chrF2++,1.9,1.1,2.69,129,0.001
+M2norm,plain,critical_error_rate,1.82,-0.12,4.0,129,0.0328
+M2norm,plain,critical_error_rate_confirmed,0.0,-1.64,1.83,129,1.0

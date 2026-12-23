@@ -5,9 +5,10 @@
 Does fine-tuning make a translation model safer to use on technical text, or only more fluent?
 
 I built a Turkish–English parallel corpus from DergiPark journal abstracts and compared three open
-models, a LoRA fine-tune of NLLB-200 and a simple punctuation fix. Besides the usual quality scores,
-I counted critical errors: missing or changed numbers, percentages, units and acronyms. I also
-tested whether the models keep "safety" and "security" apart.
+models, a LoRA fine-tune of NLLB-200, a simple punctuation fix and a retrieval-augmented local LLM
+(TranslateGemma 4B with FAISS). Besides the usual quality scores, I counted critical errors:
+missing or changed numbers, percentages, units and acronyms. I also tested whether the models keep
+"safety" and "security" apart.
 
 **Main findings**
 
@@ -17,6 +18,12 @@ tested whether the models keep "safety" and "security" apart.
    a long dash. Elsewhere the rate barely changes (2.1% to 2.0%).
 3. The model with the best BLEU still writes "security" for `emniyet` (safety) in about a third of
    the sentences I tested. BLEU, chrF++ and COMET do not show this.
+4. Showing TranslateGemma 4B three retrieved training pairs (LaBSE + FAISS, excluding the source
+   article) raises test-set chrF++ by 2.52 points (42.38 BLEU, 91.5% term accuracy), with half of
+   the gain coming from random in-domain examples and half from retrieval. On the 174-sentence
+   safety/security set confusions drop from 32 to 23 (16 fixed, 7 broken), but the pre-registered
+   primary test misses significance (exact McNemar p = 0.093; article-level 95% CI −11.4 to
+   +0.6 pp).
 
 ![BLEU against confirmed critical error rate for four NLLB variants](docs/ablation.png)
 
@@ -69,6 +76,40 @@ The table uses the 55 sentences that LoRA did not see in training:
   problem. This is a lead to follow, not proof that LoRA causes it.
 - The three systems make 12, 13 and 10 mistakes in total. That is too close to rank them.
 
+## Retrieval-augmented LLM
+
+Can showing similar training translations help TranslateGemma 4B separate `emniyet` and `güvenlik`
+without harming test-set quality? Using an exact FAISS inner-product index over Turkish LaBSE
+vectors of the 7,611 training pairs (always excluding the query's own article), I compared zero-shot
+(`plain`), three random examples (`random`) and three nearest neighbours (`rag`) on all 1,022
+sentences of the frozen test set and contrast set. Full protocol, intervals and error analysis are
+in [`docs/retrieval.md`](docs/retrieval.md) and [`docs/results/`](docs/results).
+
+| TranslateGemma 4B mode | Test BLEU (878) | Test chrF++ (878) | Term acc. | Confirmed critical errors | `emniyet` confused (of 124) | `güvenlik` confused (of 50) | Total confused (174) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `plain` | 37.74 | 66.20 | 90.5% | 2.1% (18) | 18 | 14 | 32 |
+| `random` (3 examples) | 40.79 | 67.52 | 91.2% | 2.2% (19) | 17 | 16 | 33 |
+| `rag` (3 nearest) | **42.38** | **68.72** | **91.5%** | **1.9%** (17) | **12** | **11** | **23** |
+
+- **Primary pre-registered test (`rag` vs `plain`):** confusions fell from 32 to 23 (−5.2 pp,
+  article-level 95% CI [−11.4, +0.6] pp; 16 fixed across 13 articles, 7 broken across 6 articles;
+  exact McNemar **p = 0.093**), without dropping the terms (`both` 1→2, `neither` 3→3). Because
+  p ≥ 0.05, a safety/security improvement is **not** established at this sample size.
+- **Random control (exploratory):** `random` vs `plain` was flat (32→33, p = 1.000); direct `rag`
+  vs `random` fell from 33 to 23 (15 fixed, 5 broken; unadjusted p = 0.041, article CI [−11.6,
+  0.0] pp). On the 55-sentence LoRA-unseen subset, confusions were 10 (`plain`), 9 (`random`) and
+  5 (`rag`; p = 0.125 vs `plain`).
+- **Frozen test set (878 sentences):** `rag` raised chrF++ by +2.52 [+2.09, +2.99] over `plain`.
+  Half came from `random` examples (+1.32 [+0.92, +1.74], style/length alignment) and half from
+  retrieval (+1.20 [+0.77, +1.62] over `random`, exploratory). Confirmed critical errors stayed
+  flat (~2%).
+- **Why 7 contrast sentences broke:** all 5 broken `emniyet` queries retrieved zero *safety*
+  examples and 1–2 *security* examples (dense LaBSE treats `emniyet` and `güvenlik` as
+  near-synonyms). Scanning all 1,022 outputs found **0** numbers copied from retrieved examples;
+  however, in an exploratory AI-assisted blind check of 30 differing pairs (ChatGPT, rationales
+  read by the author; not an independent human study), `plain` was still preferred 12–7 (11 ties),
+  showing that higher BLEU/chrF++ does not guarantee better perceived adequacy.
+
 ## Translation gate
 
 The gate checks a translation without a reference and says why a person should look at it.
@@ -118,6 +159,7 @@ evaluation
 | `src/defence_mt/lora.py`, `punctuation.py` | fine-tuning and the punctuation fix |
 | `src/defence_mt/evaluate.py`, `critical.py` | metrics, significance tests, critical errors |
 | `src/defence_mt/safety_set.py`, `gate.py` | safety/security set and the translation gate |
+| `src/defence_mt/retrieval.py`, `rag.py` | FAISS retrieval (article-excluded) and RAG evaluation |
 | `src/defence_mt/data_report.py`, `report.py` | write the data report, the figure and `docs/results/` |
 | `notebooks/bil482_project.ipynb` | the full experiment on Colab (in Turkish, needs the data) |
 
@@ -126,7 +168,7 @@ evaluation
 Python 3.10 or newer.
 
 ```bash
-pip install -e '.[dev,models]'
+pip install -e '.[dev,models,rag]'
 pytest
 ```
 
@@ -172,8 +214,9 @@ input fix each do to such errors. The safety/security set and the gate were made
   articles. Borderline p-values should be read with care.
 - **Cut outputs:** 6 to 8 of the 878 translations of each NLLB model stop in the middle of a
   sentence at the token limit.
-- **LLM baseline is partial:** TranslateGemma was run on the safety/security set only, not on the
-  878 test sentences.
+- **LLM evaluation scope:** TranslateGemma 4B was tested with one prompt and fixed `k = 3`,
+  without COMET scores; on the contrast set, the pre-registered primary test (`rag` vs `plain`,
+  p = 0.093) did not reach significance.
 - **Found on test outputs:** I noticed the punctuation problem there, so the normalised models are
   reported as an ablation. The character map was chosen from the training data only.
 

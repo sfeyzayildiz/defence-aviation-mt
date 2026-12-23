@@ -1,0 +1,7 @@
+model,group,n,articles,correct,confused,both,neither,confusion_rate,ci_low,ci_high
+plain,emniyet,124,62,103,18,1,2,0.145,0.077,0.215
+plain,guvenlik,50,25,35,14,0,1,0.28,0.102,0.468
+random,emniyet,124,62,103,17,2,2,0.137,0.06,0.218
+random,guvenlik,50,25,33,16,0,1,0.32,0.143,0.512
+rag,emniyet,124,62,109,12,2,1,0.097,0.035,0.162
+rag,guvenlik,50,25,37,11,0,2,0.22,0.105,0.322

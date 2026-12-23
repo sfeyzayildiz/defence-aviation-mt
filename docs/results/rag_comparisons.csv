@@ -1,0 +1,4 @@
+baseline,mode,confused_baseline,confused,fixed,broken,articles_fixed,articles_broken,p_mcnemar,change_pp,article_ci_low_pp,article_ci_high_pp
+plain,rag,32,23,16,7,13,6,0.0931396484375,-5.172,-11.392,0.614
+plain,random,32,33,5,6,5,6,1.0,0.575,-2.825,3.977
+random,rag,33,23,15,5,11,4,0.04138946533203125,-5.747,-11.586,0.0

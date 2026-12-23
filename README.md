@@ -16,14 +16,12 @@ missing or changed numbers, percentages, units and acronyms. I also tested wheth
 2. For the base model, normalising punctuation before translation halved the confirmed critical
    errors, with no training. The gain is narrow: it comes almost entirely from the 37 test sentences (of 878) with
    a long dash. Elsewhere the rate barely changes (2.1% to 2.0%).
-3. The model with the best BLEU still writes "security" for `emniyet` (safety) in about a third of
+3. The LoRA model still writes "security" for `emniyet` (safety) in about a third of
    the sentences I tested. BLEU, chrF++ and COMET do not show this.
-4. Showing TranslateGemma 4B three retrieved training pairs (LaBSE + FAISS, excluding the source
-   article) raises test-set chrF++ by 2.52 points (42.38 BLEU, 91.5% term accuracy), with half of
-   the gain coming from random in-domain examples and half from retrieval. On the 174-sentence
-   safety/security set confusions drop from 32 to 23 (16 fixed, 7 broken), but the pre-registered
-   primary test misses significance (exact McNemar p = 0.093; article-level 95% CI −11.4 to
-   +0.6 pp).
+4. Three similar training pairs in the prompt (LaBSE + FAISS) raise the chrF++ of a local LLM,
+   TranslateGemma 4B, by 2.5 points. Three random pairs already give about half of that. Safety and
+   security confusions fall from 32 to 23 of 174, but this misses the threshold I had set (p = 0.093),
+   so I do not claim that retrieval fixes them.
 
 ![BLEU against confirmed critical error rate for four NLLB variants](docs/ablation.png)
 
@@ -91,7 +89,7 @@ in [`docs/retrieval.md`](docs/retrieval.md) and [`docs/results/`](docs/results).
 | `random` (3 examples) | 40.79 | 67.52 | 91.2% | 2.2% (19) | 17 | 16 | 33 |
 | `rag` (3 nearest) | **42.38** | **68.72** | **91.5%** | **1.9%** (17) | **12** | **11** | **23** |
 
-- **Primary pre-registered test (`rag` vs `plain`):** confusions fell from 32 to 23 (−5.2 pp,
+- **Primary test, fixed before the runs with examples (`rag` vs `plain`):** confusions fell from 32 to 23 (−5.2 pp,
   article-level 95% CI [−11.4, +0.6] pp; 16 fixed across 13 articles, 7 broken across 6 articles;
   exact McNemar **p = 0.093**), without dropping the terms (`both` 1→2, `neither` 3→3). Because
   p ≥ 0.05, a safety/security improvement is **not** established at this sample size.
@@ -100,7 +98,7 @@ in [`docs/retrieval.md`](docs/retrieval.md) and [`docs/results/`](docs/results).
   0.0] pp). On the 55-sentence LoRA-unseen subset, confusions were 10 (`plain`), 9 (`random`) and
   5 (`rag`; p = 0.125 vs `plain`).
 - **Frozen test set (878 sentences):** `rag` raised chrF++ by +2.52 [+2.09, +2.99] over `plain`.
-  Half came from `random` examples (+1.32 [+0.92, +1.74], style/length alignment) and half from
+  Half came from `random` examples (+1.32 [+0.92, +1.74], perhaps through style and length) and half from
   retrieval (+1.20 [+0.77, +1.62] over `random`, exploratory). Confirmed critical errors stayed
   flat (~2%).
 - **Why 7 contrast sentences broke:** all 5 broken `emniyet` queries retrieved zero *safety*
@@ -215,7 +213,8 @@ input fix each do to such errors. The safety/security set and the gate were made
 - **Cut outputs:** 6 to 8 of the 878 translations of each NLLB model stop in the middle of a
   sentence at the token limit.
 - **LLM evaluation scope:** TranslateGemma 4B was tested with one prompt and fixed `k = 3`,
-  without COMET scores; on the contrast set, the pre-registered primary test (`rag` vs `plain`,
+  without COMET scores. Its training data is not known in detail, so it may have seen some of these
+  abstracts. On the contrast set, the primary test (`rag` vs `plain`,
   p = 0.093) did not reach significance.
 - **Found on test outputs:** I noticed the punctuation problem there, so the normalised models are
   reported as an ablation. The character map was chosen from the training data only.

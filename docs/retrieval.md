@@ -60,7 +60,7 @@ tables are stored in [`docs/results/rag_groups.csv`](results/rag_groups.csv),
 - **Primary comparison (`rag` vs `plain`):** confusions fell from 32 to 23 (−5.2 percentage
   points, article-level 95% CI [−11.4, +0.6] pp; 16 fixed across 13 articles, 7 broken across
   6 articles; two-sided exact McNemar p = 0.093). Both directions moved downward without
-  dropping the term (`neither` stayed at 3), **but the pre-registered primary test did not
+  dropping the term (`neither` stayed at 3), **but the primary test fixed in advance did not
   reach p < 0.05**, so an effect on safety/security confusion is not established at this
   sample size.
 - **Exploratory comparisons:** `random` vs `plain` changed 32 to 33 (+0.6 pp, article 95% CI
@@ -84,7 +84,7 @@ tables are stored in [`docs/results/rag_groups.csv`](results/rag_groups.csv),
 - Both example conditions pass the no-loss guard on test-set chrF++, and `rag` improves over
   `plain` by +2.52 chrF++ (+4.64 BLEU).
 - Half of the chrF++ gain (+1.32) comes from showing three *random* training abstracts, which
-  pulls translation style and length closer to the DergiPark references (mean output length
+  may pull translation style and length closer to the DergiPark references (mean output length
   drops from 28.0 to 27.4 words against 25.3 in references). Retrieving similar examples adds
   another +1.20 chrF++ [+0.77, +1.62] and +1.59 BLEU [+0.83, +2.27] over `random` (exploratory
   paired bootstrap, p = 0.001).

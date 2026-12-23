@@ -204,6 +204,30 @@ def test_figures_write_png(tmp_path):
         assert path.exists() and path.stat().st_size > 1000
 
 
+def test_readme_files_are_in_english(tmp_path):
+    pytest.importorskip('matplotlib')
+    comparison = tmp_path / 'eval' / 'comparison'
+    comparison.mkdir(parents=True)
+    summary = _summary()
+    rows = [
+        _mcnemar_row(m, a, b, 4, 9) for a, b in report.HOLM_PAIRS for m in report.CRITICAL_METRICS
+    ]
+    significance = pd.concat([_significance(summary), pd.DataFrame(rows)])
+    summary.to_csv(comparison / 'summary.csv', index=False)
+    summary.to_csv(comparison / 'by_category.csv', index=False)
+    significance.to_csv(comparison / 'significance.csv', index=False)
+    paths = report.build_readme(tmp_path, tmp_path / 'docs')
+    assert all(p.exists() for p in paths)
+    assert paths[-1].name == 'ablation.png'
+    holm = pd.read_csv(tmp_path / 'docs' / 'results' / 'critical_errors_holm.csv')
+    assert ' '.join(holm.columns).isascii()
+    assert set(holm.critical_errors) == {'all', 'confirmed'}
+
+
+def test_ablation_texts_cover_the_same_labels():
+    assert report.ABLATION_TEXT['tr'].keys() == report.ABLATION_TEXT['en'].keys()
+
+
 @pytest.mark.skipif(
     not (REAL_RESULTS / 'eval' / 'comparison' / 'significance.csv').exists(),
     reason='real evaluation outputs not present',

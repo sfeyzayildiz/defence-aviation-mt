@@ -5,6 +5,7 @@ reports and the DuckDB corpus. Figures go to <results>/figures (300 dpi PNG), ta
 <results>/tables (CSV + Markdown).
 
     python -m defence_mt.report all --results data/drive_outputs --db data/corpus.duckdb
+    python -m defence_mt.report readme    docs/ablation.png and docs/results/ in English
 """
 
 import argparse
@@ -159,6 +160,19 @@ def mcnemar_holm(significance, pairs=HOLM_PAIRS, alpha=0.05):
     table['anlamlı_holm'] = table.p_holm < alpha
     table['anlamlılığını_kaybetti'] = table['anlamlı'] & ~table['anlamlı_holm']
     return table
+
+
+HOLM_COLUMNS_EN = {
+    'karşılaştırma': 'comparison',
+    'kritik hata': 'critical_errors',
+    'oran_a': 'rate_a',
+    'oran_b': 'rate_b',
+    'yalnız_a': 'only_a',
+    'yalnız_b': 'only_b',
+    'anlamlı': 'significant',
+    'anlamlı_holm': 'significant_holm',
+    'anlamlılığını_kaybetti': 'lost_after_holm',
+}
 
 
 def mcnemar_markdown(table):
@@ -711,10 +725,38 @@ def wilson_interval(errors, n, level=0.95):
     return ci.low, ci.high
 
 
-def figure_ablation(summary, significance, out):
+ABLATION_TEXT = {
+    'tr': {
+        'file': 'ablasyon_2x2.png',
+        'title': '2×2 ablasyon: LoRA × noktalama normalleştirmesi',
+        'x': 'Doğrulanmış kritik hata oranı (%, düşük daha iyi)',
+        'y': 'BLEU (yüksek daha iyi)',
+        'normalised': 'normalleştirme',
+        'best': '↖ en iyi',
+        'note': 'Dolu daire: ham noktalama; içi boş: normalleştirilmiş. Düz ok LoRA, kesikli ok '
+        'normalleştirme etkisi. 878 test çifti.\nÇubuklar %95 GA: BLEU için sacreBLEU eşli '
+        'bootstrap (1.000 örnek), kritik hata için Wilson aralığı.',
+    },
+    'en': {
+        'file': 'ablation.png',
+        'title': '2×2 ablation: LoRA × punctuation normalisation',
+        'x': 'Confirmed critical error rate (%, lower is better)',
+        'y': 'BLEU (higher is better)',
+        'normalised': 'normalisation',
+        'best': '↖ best',
+        'note': 'Filled: raw punctuation, hollow: normalised. Solid arrow: LoRA, dashed arrow: '
+        'normalisation. 878 test pairs.\nBars are 95% intervals: sacreBLEU paired bootstrap '
+        '(1,000 samples) for BLEU, Wilson for the error rate.\nM4norm was trained again on '
+        'normalised text, so M4 → M4norm is not the input change alone.',
+    },
+}
+
+
+def figure_ablation(summary, significance, out, language='tr'):
     """BLEU against confirmed critical errors, each with its 95% interval: BLEU from the
     sacreBLEU paired bootstrap (significance.csv), the error rate as a Wilson interval."""
     plt = _plt()
+    words = ABLATION_TEXT[language]
     s = summary.set_index('model').loc[ABLATION]
     x = 100 * s.critical_error_rate_confirmed
     y = s.BLEU
@@ -730,8 +772,8 @@ def figure_ablation(summary, significance, out):
     arrows = [
         ('M2', 'M4', 'LoRA', '-'),
         ('M2norm', 'M4norm', 'LoRA', '-'),
-        ('M2', 'M2norm', 'normalleştirme', '--'),
-        ('M4', 'M4norm', 'normalleştirme', '--'),
+        ('M2', 'M2norm', words['normalised'], '--'),
+        ('M4', 'M4norm', words['normalised'], '--'),
     ]
     for a, b, label, style in arrows:
         ax.annotate(
@@ -763,6 +805,8 @@ def figure_ablation(summary, significance, out):
             va='bottom' if horizontal else 'center',
         )
     for key in ABLATION:
+        rate = tr_percent(x[key] / 100) if language == 'tr' else f'{x[key]:.1f}%'
+        bleu = tr_number(y[key], 2) if language == 'tr' else f'{y[key]:.2f}'
         colour = COLOURS[base_model(key)]
         ax.errorbar(
             x[key],
@@ -786,36 +830,37 @@ def figure_ablation(summary, significance, out):
             zorder=3,
         )
         ax.annotate(
-            f'{key}\n{tr_percent(x[key] / 100)} · {tr_number(y[key], 2)}',
+            f'{key}\n{rate} · {bleu}',
             (x[key], y[key]),
             xytext=(8, -4),
             textcoords='offset points',
             fontsize=8,
             va='top',
         )
-    ax.set_xlabel('Doğrulanmış kritik hata oranı (%, düşük daha iyi)')
-    ax.set_ylabel('BLEU (yüksek daha iyi)')
-    _tr_axis(ax, 'x', 1)
-    _tr_axis(ax, 'y', 1)
+    ax.set_xlabel(words['x'])
+    ax.set_ylabel(words['y'])
+    for axis in 'xy':
+        _tr_axis(ax, axis, 1)
+        if language == 'en':
+            getattr(ax, f'{axis}axis').set_major_formatter('{x:.1f}')
     left, right = min(x_lo.values()), max(x_hi.values())
     low, high = min(y_lo.values()), max(y_hi.values())
     xr, yr = right - left, high - low
     ax.set_xlim(left - xr * 0.08, right + xr * 0.3)
     ax.set_ylim(low - yr * 0.12, high + yr * 0.12)
-    ax.text(0.02, 0.97, '↖ en iyi', transform=ax.transAxes, fontsize=7, color=MUTED, va='top')
+    ax.text(0.02, 0.97, words['best'], transform=ax.transAxes, fontsize=7, color=MUTED, va='top')
     ax.grid(color=GRID, linewidth=0.6)
     ax.set_axisbelow(True)
-    ax.set_title('2×2 ablasyon: LoRA × noktalama normalleştirmesi', loc='left')
+    ax.set_title(words['title'], loc='left')
     fig.text(
         0.01,
-        -0.05,
-        'Dolu daire: ham noktalama; içi boş: normalleştirilmiş. Düz ok LoRA, kesikli ok '
-        'normalleştirme etkisi. 878 test çifti.\nÇubuklar %95 GA: BLEU için sacreBLEU eşli '
-        'bootstrap (1.000 örnek), kritik hata için Wilson aralığı.',
+        0.0,
+        words['note'],
         fontsize=7,
         color=MUTED,
+        va='top',
     )
-    return _save(fig, out / 'ablasyon_2x2.png')
+    return _save(fig, out / words['file'])
 
 
 def figure_possessive(test, validation, out):
@@ -1195,16 +1240,43 @@ def _build_figures(results_dir, db, gold_reports, tsne, generic_terms, out):
     return paths
 
 
+def build_readme(results_dir, docs):
+    """The English figure and the score tables behind the README. Numbers only, no corpus text."""
+    comparison = Path(results_dir) / 'eval' / 'comparison'
+    docs = Path(docs)
+    summary = pd.read_csv(comparison / 'summary.csv')
+    significance = pd.read_csv(comparison / 'significance.csv')
+    holm_table = mcnemar_holm(significance).rename(columns=HOLM_COLUMNS_EN)
+    errors = holm_table.critical_errors.map({'tüm': 'all', 'doğrulanmış': 'confirmed'})
+    tables = {
+        'model_scores.csv': summary,
+        'scores_by_category.csv': pd.read_csv(comparison / 'by_category.csv'),
+        'significance.csv': significance,
+        'critical_errors_holm.csv': holm_table.assign(critical_errors=errors),
+    }
+    (docs / 'results').mkdir(parents=True, exist_ok=True)
+    paths = []
+    for name, table in tables.items():
+        paths.append(docs / 'results' / name)
+        table.to_csv(paths[-1], index=False)
+    return [*paths, figure_ablation(summary, significance, docs, language='en')]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('command', choices=['tables', 'figures', 'all'])
+    parser.add_argument('command', choices=['tables', 'figures', 'all', 'readme'])
     parser.add_argument('--results', default='data/drive_outputs')
     parser.add_argument('--db', default='data/corpus.duckdb')
     parser.add_argument('--gold-reports', default='data/gold/reports')
     parser.add_argument('--no-tsne', action='store_true')
     parser.add_argument('--theme', choices=sorted(THEMES), default='light')
     parser.add_argument('--out', default=None, help='figure folder (default by theme)')
+    parser.add_argument('--docs', default='docs', help='output folder of the readme command')
     args = parser.parse_args()
+    if args.command == 'readme':
+        for path in build_readme(args.results, args.docs):
+            print(path)
+        return
     if args.command in ('tables', 'all'):
         tables = build_tables(args.results)
         print(tables['holm'].to_string(index=False))

@@ -1,0 +1,4 @@
+mode,pairs,BLEU,chrF2++,TER,term_accuracy,confirmed_count,critical_errors,critical_errors_confirmed,chrf_change,chrf_ci_low,chrf_ci_high
+plain,878,37.7435,66.2009,55.2725,0.9049,18,0.0513,0.0205,,,
+random,878,40.7949,67.5222,51.5531,0.9121,19,0.0456,0.0216,1.3213,0.9248,1.7432
+rag,878,42.3805,68.7233,49.7002,0.9151,17,0.0444,0.0194,2.5224,2.0911,2.9943

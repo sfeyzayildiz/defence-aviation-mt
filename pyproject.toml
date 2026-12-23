@@ -17,12 +17,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+rag = ['faiss-cpu>=1.8']
 models = [
-    'transformers>=4.44',
+    'transformers>=4.56',
     'peft>=0.12',
     'accelerate>=0.34',
     'sentencepiece',
-    'sacrebleu>=2.4',
+    'sacremoses',
     'matplotlib>=3.8',
 ]
 dev = ['pytest>=8', 'ruff==0.17.6']

@@ -1,0 +1,6 @@
+system,sentences,emniyet_confused,guvenlik_confused,confused,chrF2++,p_vs_plain
+plain,55,4,6,10,63.9094,1.0
+random,55,2,7,9,65.1482,1.0
+rag,55,1,4,5,66.3418,0.125
+M2norm,55,8,4,12,66.7457,0.803619384765625
+M4norm,55,13,0,13,70.5721,0.6636238098144531

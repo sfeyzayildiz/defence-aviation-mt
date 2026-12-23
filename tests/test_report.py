@@ -216,12 +216,50 @@ def test_readme_files_are_in_english(tmp_path):
     summary.to_csv(comparison / 'summary.csv', index=False)
     summary.to_csv(comparison / 'by_category.csv', index=False)
     significance.to_csv(comparison / 'significance.csv', index=False)
+    for system in report.ABLATION:
+        folder = tmp_path / 'eval' / system
+        folder.mkdir()
+        _article_table(['a b c d e'] * 4, [False] * 4).to_csv(folder / 'segments.csv', index=False)
     paths = report.build_readme(tmp_path, tmp_path / 'docs')
     assert all(p.exists() for p in paths)
     assert paths[-1].name == 'ablation.png'
     holm = pd.read_csv(tmp_path / 'docs' / 'results' / 'critical_errors_holm.csv')
     assert ' '.join(holm.columns).isascii()
     assert set(holm.critical_errors) == {'all', 'confirmed'}
+
+
+def _article_table(hyps, errors):
+    return pd.DataFrame(
+        {
+            'pair_id': ['1', '2', '3', '4'],
+            'article_id': ['a', 'a', 'a', 'b'],
+            'en': ['the flight was safe today'] * 4,
+            'hyp': hyps,
+            'critical_error': errors,
+            'critical_error_confirmed': errors,
+        }
+    )
+
+
+def test_article_level_resamples_whole_articles():
+    good, bad = 'the flight was safe today', 'one two three four five'
+    segments = {
+        'x': _article_table([bad] * 4, [True, True, True, False]),
+        'y': _article_table([good] * 4, [False] * 4),
+    }
+    table = report.article_level(segments, pairs=[('x', 'y')], samples=200).set_index('metric')
+    assert table.loc['BLEU', 'change'] == pytest.approx(100, abs=0.01)
+    errors = table.loc['critical_error_rate']
+    # Article a has all the errors: drawn twice the change is -100, drawn never it is 0.
+    assert (errors.change, errors.ci95_low, errors.ci95_high) == (-75, -100, 0)
+    assert errors.articles == 2
+
+
+def test_article_level_needs_the_same_sentences():
+    one, two = _article_table(['a'] * 4, [False] * 4), _article_table(['a'] * 4, [False] * 4)
+    two['pair_id'] = ['1', '2', '3', '5']
+    with pytest.raises(ValueError, match='other sentences'):
+        report.article_level({'x': one, 'y': two}, pairs=[('x', 'y')], samples=10)
 
 
 def test_ablation_texts_cover_the_same_labels():

@@ -15,7 +15,7 @@ that overlaps the test articles and then checks that nothing leaked:
           equals a test sentence or title.
 
 Train = train sentence pairs + train titles; validation = validation sentence pairs only (no
-validation or test titles, see the decision in .notes/PLAN.md).
+validation or test titles).
 
 Training (`train`): LoRA r/alpha/dropout and target modules from config `lora`, fp16 mixed
 precision on the GPU (the base weights stay fp32, a T4 has no bf16), linear schedule with

@@ -82,20 +82,27 @@ def translate_checked(text, beams, settings, candidates=12):
 def build(translator, settings):
     import gradio as gr
 
-    return gr.Interface(
-        fn=lambda text: translate_checked(text, translator.beams, settings),
-        inputs=gr.Textbox(lines=6, label='Turkish text'),
-        outputs=gr.Dataframe(headers=HEADERS, wrap=True, label='Checked translation'),
-        examples=[[e] for e in EXAMPLES],
-        cache_examples=False,
-        title='Turkish–English MT for defence and aviation text',
-        description=(
+    with gr.Blocks(title='Turkish–English MT with checks') as page:
+        gr.Markdown(
+            '# Turkish–English MT for defence and aviation text\n'
             'NLLB-200 with a punctuation fix. The gate compares numbers, percentages, units and '
             'acronyms with the source and checks "emniyet" (safety). A flagged sentence gets a '
             'second attempt. No flag does not mean that the translation is correct. '
             'Non-commercial use only (CC BY-NC 4.0).'
-        ),
-    )
+        )
+        text = gr.Textbox(lines=5, label='Turkish text')
+        gr.Examples([[e] for e in EXAMPLES], inputs=text)
+        button = gr.Button('Translate', variant='primary')
+        table = gr.Dataframe(
+            headers=HEADERS,
+            column_widths=['30%', '30%', '15%', '25%'],
+            wrap=True,
+            label='Checked translation',
+        )
+        button.click(
+            lambda value: translate_checked(value, translator.beams, settings), text, table
+        )
+    return page
 
 
 def main(argv=None):

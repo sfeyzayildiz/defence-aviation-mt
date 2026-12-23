@@ -47,11 +47,11 @@ def test_align_candidates_skips_articles_with_one_language():
 def test_sentence_status():
     assert sentence_status('Çok kısa.', 'tr', CONFIG) == 'short'
     glued = (
-        'In the experiments, it has been seen that the proposed method outperforms the others '
-        'in that particular dataset.sınıflandırması sağlayan ve literatürde son zamanlarda.'
+        'The wind tunnel tests show that the new wing shape lowers the drag of the small glider '
+        'at every speed.kanadın sürükleme katsayısını azaltan ve bu yıl önerilen yöntemlerle.'
     )
     assert sentence_status(glued, 'tr', CONFIG) in {'mixed', 'wrong_language'}
-    names = 'The research was applied to high school students in İstanbul, İzmir and Bursa.'
+    names = 'The survey was sent to pilots who work in İstanbul, İzmir and Bursa.'
     assert sentence_status(names, 'en', CONFIG) == 'ok'
     turkish = 'Bu çalışmada insansız hava araçlarının sınır güvenliğindeki rolü incelenmiştir.'
     assert sentence_status(turkish, 'en', CONFIG) == 'wrong_language'

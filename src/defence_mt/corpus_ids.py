@@ -11,6 +11,7 @@ fewer than 100% is normal; the numbers say how close the rebuilt corpus is.
 Usage:
   python -m defence_mt.corpus_ids write --pairs <gold>/sentence_pairs.parquet
   python -m defence_mt.corpus_ids verify --pairs <new gold>/sentence_pairs.parquet [--out FILE]
+      [--report docs/results]
 """
 
 import argparse
@@ -63,6 +64,22 @@ def compare(published, pairs):
     return counts[['published', 'same', 'changed', 'missing', 'same_share']], extra, kept
 
 
+def summary(counts, extra):
+    """One row for docs/results/. `matches` is true when the rebuilt pairs are exactly the published
+    ones: same ids and same text on both sides. The split is not compared."""
+    total = counts.loc['all']
+    row = {
+        'rebuilt_pairs': int(total.same + total.changed) + extra,
+        'published_pairs': int(total.published),
+        'same': int(total.same),
+        'changed': int(total.changed),
+        'missing': int(total.missing),
+        'new': extra,
+    }
+    row['matches'] = row['rebuilt_pairs'] == row['published_pairs'] == row['same']
+    return pd.DataFrame([row])
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -70,6 +87,7 @@ def main(argv=None):
     parser.add_argument('step', choices=['write', 'verify'])
     parser.add_argument('--pairs', type=Path, required=True)
     parser.add_argument('--out', type=Path, help='verify: write the unchanged pairs here')
+    parser.add_argument('--report', type=Path, help='verify: write rebuild_check.csv here')
     args = parser.parse_args(argv)
     pairs = pd.read_parquet(args.pairs)
     if args.step == 'write':
@@ -83,6 +101,8 @@ def main(argv=None):
     if args.out:
         kept.to_parquet(args.out, index=False)
         print(f'{len(kept)} unchanged pairs written to {args.out}')
+    if args.report:
+        summary(counts, extra).to_csv(args.report / 'rebuild_check.csv', index=False)
 
 
 if __name__ == '__main__':

@@ -1,5 +1,6 @@
 import pandas as pd
 
+from defence_mt import corpus_ids
 from defence_mt.corpus_ids import IDS, compare, id_table, short_hash
 
 
@@ -28,6 +29,24 @@ def test_changed_and_missing_pairs_are_counted_and_left_out():
     assert extra == 0
     assert kept.pair_id.tolist() == ['1-0-0']
     assert kept.split.tolist() == ['train']  # the published split, not the new one
+
+
+def test_verify_saves_whether_the_rebuild_matches(tmp_path, monkeypatch):
+    monkeypatch.setattr(corpus_ids, 'IDS', tmp_path / 'ids.csv')
+    id_table(pairs()).to_csv(corpus_ids.IDS, index=False)
+
+    def saved(rebuilt):
+        rebuilt.to_parquet(tmp_path / 'pairs.parquet', index=False)
+        corpus_ids.main(
+            ['verify', '--pairs', str(tmp_path / 'pairs.parquet'), '--report', str(tmp_path)]
+        )
+        return pd.read_csv(tmp_path / 'rebuild_check.csv').iloc[0].tolist()
+
+    # rebuilt, published, same, changed, missing, new, matches
+    assert saved(pairs()) == [3, 3, 3, 0, 0, 0, True]
+    # One text differs, one pair is gone and one is new: the same number of pairs is not a match.
+    other = pairs().assign(pair_id=['1-0-0', '1-1-1', '9-0-0'], en=['One.', 'Too.', 'Three.'])
+    assert saved(other) == [3, 3, 1, 1, 1, 1, False]
 
 
 def test_published_list_has_the_documented_sizes_and_no_text():

@@ -4,6 +4,7 @@
 #                                        2.5 seconds between requests)
 #   scripts/rebuild_corpus.sh FILE...    skip the harvest and start from these .jsonl files;
 #                                        data/bronze/journal_licences.jsonl must exist
+# The result is saved in docs/results/rebuild_check.csv.
 set -eu
 cd "$(git rev-parse --show-toplevel)"
 mkdir -p data/bronze data/silver data/gold
@@ -25,4 +26,4 @@ PY
 python -m defence_mt.clean --config data/rebuild.yaml
 python -m defence_mt.align candidates --config data/rebuild.yaml
 python -m defence_mt.corpus_ids verify --pairs data/gold/sentence_pairs.parquet \
-    --out data/gold/sentence_pairs_v1.parquet
+    --out data/gold/sentence_pairs_v1.parquet --report docs/results

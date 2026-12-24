@@ -69,7 +69,7 @@ tables are stored in [`docs/results/rag_groups.csv`](results/rag_groups.csv),
   15 fixed in 11 articles, 5 broken in 4 articles; unadjusted p = 0.041).
 - **LoRA-unseen subset (55 sentences, 27 articles):** for a leak-free comparison with NLLB
   and LoRA, confusions are 10 (`plain`: 4 `emniyet`, 6 `güvenlik`; chrF++ 63.9), 9 (`random`:
-  2 / 7; chrF++ 65.2) and 5 (`rag`: 1 / 4; chrF++ 66.3), compared with 12 for M2norm and 13
+  2 / 7; chrF++ 65.1) and 5 (`rag`: 1 / 4; chrF++ 66.3), compared with 12 for M2norm and 13
   for M4norm (`rag` vs `plain` on these 55 sentences: 6 fixed, 1 broken, exact McNemar
   p = 0.125).
 

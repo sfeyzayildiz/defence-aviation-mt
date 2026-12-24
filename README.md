@@ -55,6 +55,7 @@ small to rank those systems.
 
 **[All results, tests and intervals](docs/results.md)** · [Retrieval experiment](docs/retrieval.md) ·
 [Input fix on other data](docs/punctuation_check.md) · [Data report](docs/data_report.md)
+· [Where each number comes from](docs/results-map.md)
 
 ## How it works
 
@@ -63,6 +64,7 @@ small to rank those systems.
 ## Try it
 
 To run the demo on your own computer you need Python 3.10 or newer. It downloads NLLB-200 (about 2.5 GB) and runs on a CPU.
+The first run may download about 5 GB, because transformers also fetches `model.safetensors`.
 
 ```bash
 git clone https://github.com/sfeyzayildiz/defence-aviation-mt.git

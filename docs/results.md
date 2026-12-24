@@ -70,7 +70,7 @@ sentences ([all differences](results/article_level.csv)):
 | M4norm | 41.17 | 66.53 | 3 |
 
 LoRA helps more here than on the test set, and it lowers the errors (M2norm against M4norm: 9 fixed, 1
-new, p = 0.022). The LoRA checkpoints were picked on these pairs, which favours LoRA a little. Another
+new, p = 0.021). The LoRA checkpoints were picked on these pairs, which favours LoRA a little. Another
 difference is the year: the training data ends in 2025 and the test articles are from 2026.
 
 **Other seeds.** I trained M4norm two more times with [`lora_seeds.ipynb`](../notebooks/lora_seeds.ipynb);
